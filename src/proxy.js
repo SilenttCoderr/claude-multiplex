@@ -2,7 +2,7 @@ import express from 'express';
 import net from 'net';
 import { loadConfig } from './config.js';
 import { logMessage } from './logger.js';
-import { translateRequest, translateResponse } from './translator.js';
+import { translateRequest, translateResponse, createLineStreamProcessor, AnthropicStreamTranslator } from './translator.js';
 
 // Track active connections/sockets to force-close them on shutdown
 const activeConnections = new Set();
@@ -97,6 +97,7 @@ export async function startProxy(defaultPort = 4040) {
 
       const providerConfig = config.providers[provider] || {};
       const isDirectAnthropic = (provider === 'anthropic');
+      const isStreaming = !!req.body.stream;
 
       const targetUrl = getProviderEndpoint(provider, providerConfig.baseUrl);
       const targetBody = isDirectAnthropic ? req.body : translateRequest(req.body);
@@ -115,12 +116,22 @@ export async function startProxy(defaultPort = 4040) {
         }
       }
 
-      logMessage(`Forwarding to ${provider} API completions URL: ${targetUrl}`);
+      // 1. Setup AbortController for client disconnect cleanup
+      const controller = new AbortController();
+      req.on('close', () => {
+        if (isStreaming) {
+          logMessage('Client closed connection. Aborting outbound stream fetch...');
+          controller.abort();
+        }
+      });
+
+      logMessage(`Forwarding to ${provider} API completions URL (stream=${isStreaming}): ${targetUrl}`);
       
       const response = await fetch(targetUrl, {
         method: 'POST',
         headers: headers,
-        body: JSON.stringify(targetBody)
+        body: JSON.stringify(targetBody),
+        signal: controller.signal
       });
 
       if (!response.ok) {
@@ -134,17 +145,92 @@ export async function startProxy(defaultPort = 4040) {
         });
       }
 
-      const body = await response.json();
-      const finalBody = isDirectAnthropic ? body : translateResponse(body, req.body.model);
-      
-      res.json(finalBody);
-    } catch (err) {
-      logMessage(`Proxy connection error: ${err.message}`);
-      res.status(502).json({
-        error: {
-          message: `Proxy failed to connect to the backend provider: ${err.message}`
+      // 2. Handle Stream Response Flow
+      if (isStreaming) {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+
+        if (isDirectAnthropic) {
+          // Direct pipeline for direct Anthropic stream
+          for await (const chunk of response.body) {
+            res.write(chunk);
+          }
+          res.end();
+          return;
         }
-      });
+
+        const streamTranslator = new AnthropicStreamTranslator(res, req.body.model);
+        let lastFinishReason = 'stop';
+        let lastUsage = {};
+
+        const processor = createLineStreamProcessor(
+          (line) => {
+            if (!line) return;
+            if (line === 'data: [DONE]') {
+              return;
+            }
+
+            if (line.startsWith('data: ')) {
+              try {
+                const dataStr = line.slice(6);
+                const data = JSON.parse(dataStr);
+                
+                const choice = data.choices?.[0] || {};
+                const delta = choice.delta || {};
+                const text = delta.content || '';
+                
+                if (text) {
+                  streamTranslator.pushToken(text);
+                }
+
+                if (choice.finish_reason) {
+                  lastFinishReason = choice.finish_reason;
+                }
+
+                if (data.usage) {
+                  lastUsage = data.usage;
+                }
+              } catch (e) {
+                logMessage(`Error parsing stream JSON line: ${e.message} (Line: "${line}")`);
+              }
+            }
+          },
+          (err) => {
+            logMessage(`Stream line processing error: ${err.message}`);
+            // Emit error frame to client
+            res.write(`event: error\ndata: {"error": {"type": "api_error", "message": "${err.message}"}}\n\n`);
+            res.end();
+          }
+        );
+
+        for await (const chunk of response.body) {
+          processor.processChunk(chunk);
+        }
+        
+        processor.flush();
+        streamTranslator.terminate(lastFinishReason, lastUsage);
+      } else {
+        // 3. Handle Synchronous Response Flow
+        const body = await response.json();
+        const finalBody = isDirectAnthropic ? body : translateResponse(body, req.body.model);
+        res.json(finalBody);
+      }
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        logMessage('Fetch aborted cleanly on client close.');
+        return;
+      }
+      logMessage(`Proxy connection error: ${err.message}`);
+      if (!res.headersSent) {
+        res.status(502).json({
+          error: {
+            message: `Proxy failed to connect to the backend provider: ${err.message}`
+          }
+        });
+      }
     }
   });
 
