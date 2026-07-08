@@ -1,0 +1,22 @@
+{
+  "name": "claude-multiplex",
+  "version": "1.0.0",
+  "description": "Interactive CLI wrapper and local proxy adapter for Anthropic's Claude Code CLI",
+  "type": "module",
+  "main": "src/config.js",
+  "bin": {
+    "claude-multiplex": "./bin/claude-multiplex.js"
+  },
+  "scripts": {
+    "start": "node bin/claude-multiplex.js"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.7.0",
+    "picocolors": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}
