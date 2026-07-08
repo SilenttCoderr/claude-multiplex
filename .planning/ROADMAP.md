@@ -6,7 +6,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 
 ## Phases
 
-- [ ] **Phase 1: CLI entry point & Config Manager** - Interactive TUI settings, API key manager, and JSON config persistence.
+- [x] **Phase 1: CLI entry point & Config Manager** - Interactive TUI settings, API key manager, and JSON config persistence. (completed 2026-07-08)
 - [ ] **Phase 2: Local HTTP Proxy Server** - Lightweight Node HTTP server with dynamic port scanning.
 - [ ] **Phase 3: Basic Request/Response Translation** - Prepending system prompts and mapping simple chat payloads.
 - [ ] **Phase 4: SSE Streaming Translation** - Line-buffered Server-Sent Events parser and stream writer.
@@ -28,7 +28,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 **Plans**: 1 plan
 
 Plans:
-- [ ] 01-01: Build CLI configuration utility and interactive setup menu.
+- [x] 01-01: Build CLI configuration utility and interactive setup menu.
 
 ### Phase 2: Local HTTP Proxy Server
 **Goal**: Initialize a local HTTP proxy server that finds an open port dynamically.
@@ -124,7 +124,7 @@ Execution Order: Phases execute in numeric order: 1 ➔ 2 ➔ 3 ➔ 4 ➔ 5 ➔ 
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. CLI entry point & Config Manager | 0/1 | Not started | - |
+| 1. CLI entry point & Config Manager | 1/1 | Complete    | 2026-07-08 |
 | 2. Local HTTP Proxy Server | 0/1 | Not started | - |
 | 3. Basic Request/Response Translation | 0/1 | Not started | - |
 | 4. SSE Streaming Translation | 0/1 | Not started | - |
