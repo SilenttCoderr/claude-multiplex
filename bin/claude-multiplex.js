@@ -2,6 +2,8 @@
 
 import { loadConfig } from '../src/config.js';
 import { runSetup } from '../src/tui.js';
+import { initLogger, logMessage } from '../src/logger.js';
+import { startProxy, stopProxy } from '../src/proxy.js';
 import pc from 'picocolors';
 
 /**
@@ -37,6 +39,25 @@ function waitForKeypress(promptText) {
   });
 }
 
+/**
+ * Configures process event listeners for graceful cleanup of proxy server resources.
+ * @param {object} server - Express server instance
+ */
+function setupGracefulTeardown(server) {
+  let isTearingDown = false;
+  const teardown = async (signal) => {
+    if (isTearingDown) return;
+    isTearingDown = true;
+    console.log(pc.gray(`\n\n  [Proxy] Received ${signal}. Shutting down proxy server...`));
+    await stopProxy(server);
+    console.log(pc.green('  [Proxy] Teardown complete. Exiting.'));
+    process.exit(0);
+  };
+
+  process.on('SIGINT', () => teardown('SIGINT'));
+  process.on('SIGTERM', () => teardown('SIGTERM'));
+}
+
 async function main() {
   // Print colorful banner
   console.log(pc.cyan('\n  ┌──────────────────────────────────────────────┐'));
@@ -49,9 +70,11 @@ async function main() {
   const config = await loadConfig();
   const hasDefault = config.defaultProvider && config.defaultModel;
 
+  let selectedConfig = null;
+
   if (forceSelect || !hasDefault) {
     // Run setup menu
-    await runSetup();
+    selectedConfig = await runSetup();
   } else {
     // Present defaults and offer bypass
     console.log(pc.white(`  Active Default Configuration:`));
@@ -64,12 +87,30 @@ async function main() {
     );
 
     if (key === '\r' || key === '\n') {
-      console.log(pc.cyan(`\n  Launching Claude Code using ${config.defaultProvider}:${config.defaultModel}...`));
-      console.log(pc.gray('  (Session execution proxy setup will load in subsequent phases)\n'));
+      selectedConfig = { provider: config.defaultProvider, model: config.defaultModel };
     } else {
       console.log(pc.yellow('\n  Opening provider configuration menu...\n'));
-      await runSetup();
+      selectedConfig = await runSetup();
     }
+  }
+
+  if (selectedConfig) {
+    console.log(pc.cyan(`\n  Initializing session logger...`));
+    await initLogger();
+    await logMessage(`Starting session with provider: ${selectedConfig.provider}, model: ${selectedConfig.model}`);
+
+    console.log(pc.cyan(`  Starting local HTTP proxy server...`));
+    const { server, port } = await startProxy(4040);
+    console.log(pc.green(`  [Proxy] Interception server active on port ${pc.bold(port)}`));
+
+    // Bind teardown signals
+    setupGracefulTeardown(server);
+
+    console.log(pc.gray('\n  (Process spawning proxy setup will load in subsequent phases)'));
+    console.log(pc.gray('  Press Ctrl+C to terminate proxy session...\n'));
+
+    // Keep process alive for now
+    await new Promise(() => {});
   }
 }
 
