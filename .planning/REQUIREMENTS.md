@@ -23,8 +23,8 @@ Requirements for initial release. Each maps to roadmap phases.
 ### Request & SSE Stream Translation (TRAN)
 
 - [x] **TRAN-01**: Proxy translates Anthropic request format `/v1/messages` (specifically prepending `system` prompts to the `messages` array) to OpenAI `/v1/chat/completions` payload.
-- [ ] **TRAN-02**: Proxy processes streaming responses (SSE) and translates OpenAI chat chunks to Anthropic messages chunks (e.g., `content_block_delta`, `message_delta`, `message_stop`) in real-time.
-- [ ] **TRAN-03**: Proxy buffers TCP fragments by line (`\n`) to prevent JSON parsing errors on split chunks.
+- [x] **TRAN-02**: Proxy processes streaming responses (SSE) and translates OpenAI chat chunks to Anthropic messages chunks (e.g., `content_block_delta`, `message_delta`, `message_stop`) in real-time.
+- [x] **TRAN-03**: Proxy buffers TCP fragments by line (`\n`) to prevent JSON parsing errors on split chunks.
 
 ### Tool Call Adapter (TOOL)
 
@@ -74,8 +74,8 @@ Requirements for initial release. Each maps to roadmap phases.
 | PRXY-02 | Phase 2 | Complete |
 | PRXY-03 | Phase 2 | Complete |
 | TRAN-01 | Phase 3 | Complete |
-| TRAN-02 | Phase 4 | Pending |
-| TRAN-03 | Phase 4 | Pending |
+| TRAN-02 | Phase 4 | Complete |
+| TRAN-03 | Phase 4 | Complete |
 | TOOL-01 | Phase 5 | Pending |
 | TOOL-02 | Phase 5 | Pending |
 | ROUT-01 | Phase 6 | Pending |
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-08 after Phase 3*
+*Last updated: 2026-07-08 after Phase 4*
