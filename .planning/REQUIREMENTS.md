@@ -16,9 +16,9 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Proxy Server & Ports (PRXY)
 
-- [ ] **PRXY-01**: Tool runs a local HTTP proxy server inside the process.
-- [ ] **PRXY-02**: Tool automatically finds an open port (starting at 4040) to bind the proxy server.
-- [ ] **PRXY-03**: Proxy server handles clean connection closing on client disconnect.
+- [x] **PRXY-01**: Tool runs a local HTTP proxy server inside the process.
+- [x] **PRXY-02**: Tool automatically finds an open port (starting at 4040) to bind the proxy server.
+- [x] **PRXY-03**: Proxy server handles clean connection closing on client disconnect.
 
 ### Request & SSE Stream Translation (TRAN)
 
@@ -70,9 +70,9 @@ Requirements for initial release. Each maps to roadmap phases.
 | CONF-02 | Phase 1 | Complete |
 | CONF-03 | Phase 1 | Complete |
 | CONF-04 | Phase 1 | Complete |
-| PRXY-01 | Phase 2 | Pending |
-| PRXY-02 | Phase 2 | Pending |
-| PRXY-03 | Phase 2 | Pending |
+| PRXY-01 | Phase 2 | Complete |
+| PRXY-02 | Phase 2 | Complete |
+| PRXY-03 | Phase 2 | Complete |
 | TRAN-01 | Phase 3 | Pending |
 | TRAN-02 | Phase 4 | Pending |
 | TRAN-03 | Phase 4 | Pending |
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-08 after Phase 1*
+*Last updated: 2026-07-08 after Phase 2*
