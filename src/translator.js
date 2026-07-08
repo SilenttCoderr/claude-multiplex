@@ -1,3 +1,5 @@
+import { StringDecoder } from 'string_decoder';
+
 /**
  * Translates an Anthropic /v1/messages request body into an OpenAI-compatible /v1/chat/completions request body.
  * Sanitizes parameters to prevent 400 Bad Request errors on standard OpenAI endpoints.
@@ -12,7 +14,8 @@ export function translateRequest(anthropicBody) {
     max_tokens,
     stop_sequences,
     temperature,
-    top_p
+    top_p,
+    stream
   } = anthropicBody;
 
   const openaiMessages = [];
@@ -55,7 +58,7 @@ export function translateRequest(anthropicBody) {
   const openaiBody = {
     model: model,
     messages: openaiMessages,
-    stream: false // Sync mode for Phase 3
+    stream: stream || false
   };
 
   if (max_tokens !== undefined) {
@@ -115,3 +118,158 @@ export function translateResponse(openaiBody, requestedModel) {
     }
   };
 }
+
+/**
+ * Creates a stateful line-by-line stream processor using StringDecoder.
+ * Enforces a 64KB line length limit to prevent OOM memory bloat crashes.
+ * @param {function} onLine - Callback triggered on complete line
+ * @param {function} onLimitExceeded - Callback triggered when line length limit is exceeded
+ * @returns {object} The stream processor object
+ */
+export function createLineStreamProcessor(onLine, onLimitExceeded) {
+  const decoder = new StringDecoder('utf8');
+  let buffer = '';
+  const MAX_LINE_LENGTH = 64 * 1024; // 64KB limit
+
+  return {
+    processChunk(chunk) {
+      // Safely decode chunks to prevent multi-byte UTF-8 character corruption on boundaries
+      buffer += decoder.write(chunk);
+
+      // Check for buffer overflow if no newline is encountered
+      if (buffer.length > MAX_LINE_LENGTH && !buffer.includes('\n')) {
+        onLimitExceeded(new Error('Buffer limit exceeded: line exceeds 64KB without newline.'));
+        return;
+      }
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // Retain the last incomplete fragment
+
+      for (const line of lines) {
+        onLine(line.trim());
+      }
+    },
+    flush() {
+      // Flush remaining decoded characters
+      buffer += decoder.end();
+      if (buffer.trim()) {
+        onLine(buffer.trim());
+      }
+    }
+  };
+}
+
+/**
+ * Stateful class to generate and emit compliant Anthropic SSE streaming event frames.
+ */
+export class AnthropicStreamTranslator {
+  /**
+   * @param {object} res - Express response instance
+   * @param {string} modelId - Original requested model ID
+   */
+  constructor(res, modelId) {
+    this.res = res;
+    this.modelId = modelId;
+    this.hasSentStart = false;
+    this.messageId = `msg_proxy_${Date.now()}`;
+  }
+
+  /**
+   * Helper to write an EventSource frame to the client connection.
+   * @param {string} event - Event name
+   * @param {object} data - Data payload
+   */
+  writeFrame(event, data) {
+    this.res.write(`event: ${event}\n`);
+    this.res.write(`data: ${JSON.stringify(data)}\n\n`);
+  }
+
+  /**
+   * Pushes a parsed text token chunk to the stream.
+   * Emits message_start and content_block_start frames if this is the first token.
+   * @param {string} tokenText - The token string chunk
+   */
+  pushToken(tokenText) {
+    if (!this.hasSentStart) {
+      // Emit message_start
+      this.writeFrame('message_start', {
+        type: 'message_start',
+        message: {
+          id: this.messageId,
+          type: 'message',
+          role: 'assistant',
+          model: this.modelId,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: {
+            input_tokens: 0,
+            output_tokens: 0
+          }
+        }
+      });
+
+      // Emit content_block_start
+      this.writeFrame('content_block_start', {
+        type: 'content_block_start',
+        index: 0,
+        content_block: {
+          type: 'text',
+          text: ''
+        }
+      });
+
+      this.hasSentStart = true;
+    }
+
+    // Emit content_block_delta
+    this.writeFrame('content_block_delta', {
+      type: 'content_block_delta',
+      index: 0,
+      delta: {
+        type: 'text_delta',
+        text: tokenText
+      }
+    });
+  }
+
+  /**
+   * Terminates the stream by writing final event stop frames.
+   * @param {string} finishReason - OpenAI choice finish_reason
+   * @param {object} usage - OpenAI usage metrics if present
+   */
+  terminate(finishReason, usage = {}) {
+    let stopReason = 'end_turn';
+    if (finishReason === 'length') {
+      stopReason = 'max_tokens';
+    }
+
+    if (this.hasSentStart) {
+      // Emit content_block_stop
+      this.writeFrame('content_block_stop', {
+        type: 'content_block_stop',
+        index: 0
+      });
+
+      // Emit message_delta
+      this.writeFrame('message_delta', {
+        type: 'message_delta',
+        delta: {
+          stop_reason: stopReason,
+          stop_sequence: null
+        },
+        usage: {
+          output_tokens: usage.completion_tokens || 0
+        }
+      });
+    }
+
+    // Emit message_stop
+    this.writeFrame('message_stop', {
+      type: 'message_stop'
+    });
+
+    this.res.end();
+  }
+}
+
