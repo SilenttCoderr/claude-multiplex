@@ -9,7 +9,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 - [x] **Phase 1: CLI entry point & Config Manager** - Interactive TUI settings, API key manager, and JSON config persistence. (completed 2026-07-08)
 - [x] **Phase 2: Local HTTP Proxy Server** - Lightweight Node HTTP server with dynamic port scanning. (completed 2026-07-08)
 - [x] **Phase 3: Basic Request/Response Translation** - Prepending system prompts and mapping simple chat payloads. (completed 2026-07-08)
-- [ ] **Phase 4: SSE Streaming Translation** - Line-buffered Server-Sent Events parser and stream writer.
+- [x] **Phase 4: SSE Streaming Translation** - Line-buffered Server-Sent Events parser and stream writer. (completed 2026-07-08)
 - [ ] **Phase 5: Tool Calling Schema & Stream translation** - Map Anthropic tool schemas to OpenAI functions and convert stream arguments.
 - [ ] **Phase 6: Unified Model Discovery & Dynamic Routing** - Aggregate models on `/v1/models` and route requests by model prefix.
 - [ ] **Phase 7: Fallback Slots & Process Spawning** - Map default slots and launch Claude Code as a child process.
@@ -65,7 +65,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 04-01: Implement line-buffered stream translation for Server-Sent Events.
+- [x] 04-01: Implement line-buffered stream translation for Server-Sent Events.
 
 ### Phase 5: Tool Calling Schema & Stream translation
 **Goal**: Implement tool-use translation (schema mappings and streamed tool calls).
@@ -127,7 +127,7 @@ Execution Order: Phases execute in numeric order: 1 ➔ 2 ➔ 3 ➔ 4 ➔ 5 ➔ 
 | 1. CLI entry point & Config Manager | 1/1 | Complete    | 2026-07-08 |
 | 2. Local HTTP Proxy Server | 1/1 | Complete    | 2026-07-08 |
 | 3. Basic Request/Response Translation | 1/1 | Complete    | 2026-07-08 |
-| 4. SSE Streaming Translation | 0/1 | Not started | - |
+| 4. SSE Streaming Translation | 1/1 | Complete    | 2026-07-08 |
 | 5. Tool Calling Schema & Stream translation | 0/1 | Not started | - |
 | 6. Unified Model Discovery & Dynamic Routing | 0/1 | Not started | - |
 | 7. Fallback Slots & Process Spawning | 0/1 | Not started | - |
