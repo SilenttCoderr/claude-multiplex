@@ -1,9 +1,32 @@
 import express from 'express';
 import net from 'net';
+import { loadConfig } from './config.js';
 import { logMessage } from './logger.js';
+import { translateRequest, translateResponse } from './translator.js';
 
 // Track active connections/sockets to force-close them on shutdown
 const activeConnections = new Set();
+
+/**
+ * Returns the correct endpoint completions URL for a provider.
+ * @param {string} provider - Provider name
+ * @param {string} customUrl - Optional custom base URL override
+ * @returns {string} Fully resolved endpoint URL
+ */
+function getProviderEndpoint(provider, customUrl) {
+  if (customUrl) return `${customUrl.replace(/\/$/, '')}/chat/completions`;
+  switch (provider) {
+    case 'openai': return 'https://api.openai.com/v1/chat/completions';
+    case 'openrouter': return 'https://openrouter.ai/api/v1/chat/completions';
+    case 'nvidia': return 'https://integrate.api.nvidia.com/v1/chat/completions';
+    case 'xai': return 'https://api.x.ai/v1/chat/completions';
+    case 'google': return 'https://generativelanguage.googleapis.com/v1beta/openai/v1/chat/completions';
+    case 'ollama': return 'http://localhost:11434/v1/chat/completions';
+    case 'lmstudio': return 'http://localhost:1234/v1/chat/completions';
+    case 'anthropic': return 'https://api.anthropic.com/v1/messages';
+    default: throw new Error(`Unsupported provider URL mapping: ${provider}`);
+  }
+}
 
 /**
  * Finds the first available port starting from startPort.
@@ -57,26 +80,72 @@ export async function startProxy(defaultPort = 4040) {
     res.json({ data: [] });
   });
 
-  // POST /v1/messages (Completions request stub)
-  app.post('/v1/messages', (req, res) => {
-    res.json({
-      id: `msg_mock_${Date.now()}`,
-      type: 'message',
-      role: 'assistant',
-      model: req.body.model || 'mock-model',
-      content: [
-        {
-          type: 'text',
-          text: 'Claude Code Multiplexer Proxy Active.'
-        }
-      ],
-      stop_reason: 'end_turn',
-      stop_sequence: null,
-      usage: {
-        input_tokens: 10,
-        output_tokens: 10
+  // POST /v1/messages (Proxy request forwarder with translation)
+  app.post('/v1/messages', async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const provider = config.defaultProvider;
+
+      if (!provider) {
+        logMessage('Error: No default provider configured.');
+        return res.status(400).json({
+          error: {
+            message: 'No default provider configured. Please run setup first.'
+          }
+        });
       }
-    });
+
+      const providerConfig = config.providers[provider] || {};
+      const isDirectAnthropic = (provider === 'anthropic');
+
+      const targetUrl = getProviderEndpoint(provider, providerConfig.baseUrl);
+      const targetBody = isDirectAnthropic ? req.body : translateRequest(req.body);
+
+      // Build safe request headers
+      const headers = { 'Content-Type': 'application/json' };
+
+      if (isDirectAnthropic) {
+        const key = providerConfig.apiKey || req.headers['x-api-key'];
+        if (key) headers['x-api-key'] = key;
+        headers['anthropic-version'] = req.headers['anthropic-version'] || '2023-06-01';
+        if (req.headers['anthropic-beta']) headers['anthropic-beta'] = req.headers['anthropic-beta'];
+      } else {
+        if (providerConfig.apiKey) {
+          headers['Authorization'] = `Bearer ${providerConfig.apiKey}`;
+        }
+      }
+
+      logMessage(`Forwarding to ${provider} API completions URL: ${targetUrl}`);
+      
+      const response = await fetch(targetUrl, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(targetBody)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        logMessage(`Provider API returned error status ${response.status}: ${errorText}`);
+        return res.status(response.status).json({
+          error: {
+            message: `External LLM provider returned error: ${errorText}`,
+            status: response.status
+          }
+        });
+      }
+
+      const body = await response.json();
+      const finalBody = isDirectAnthropic ? body : translateResponse(body, req.body.model);
+      
+      res.json(finalBody);
+    } catch (err) {
+      logMessage(`Proxy connection error: ${err.message}`);
+      res.status(502).json({
+        error: {
+          message: `Proxy failed to connect to the backend provider: ${err.message}`
+        }
+      });
+    }
   });
 
   // POST /v1/messages/count_tokens (Token counter stub)
