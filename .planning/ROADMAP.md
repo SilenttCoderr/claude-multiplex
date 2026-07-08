@@ -7,7 +7,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 ## Phases
 
 - [x] **Phase 1: CLI entry point & Config Manager** - Interactive TUI settings, API key manager, and JSON config persistence. (completed 2026-07-08)
-- [ ] **Phase 2: Local HTTP Proxy Server** - Lightweight Node HTTP server with dynamic port scanning.
+- [x] **Phase 2: Local HTTP Proxy Server** - Lightweight Node HTTP server with dynamic port scanning. (completed 2026-07-08)
 - [ ] **Phase 3: Basic Request/Response Translation** - Prepending system prompts and mapping simple chat payloads.
 - [ ] **Phase 4: SSE Streaming Translation** - Line-buffered Server-Sent Events parser and stream writer.
 - [ ] **Phase 5: Tool Calling Schema & Stream translation** - Map Anthropic tool schemas to OpenAI functions and convert stream arguments.
@@ -40,7 +40,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 02-01: Implement proxy server with dynamic port scanner and clean connection shutdown.
+- [x] 02-01: Implement proxy server with dynamic port scanner and clean connection shutdown.
 
 ### Phase 3: Basic Request/Response Translation
 **Goal**: Build basic payload translation from Anthropic Messages structure to OpenAI Chat Completions.
@@ -125,7 +125,7 @@ Execution Order: Phases execute in numeric order: 1 ➔ 2 ➔ 3 ➔ 4 ➔ 5 ➔ 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. CLI entry point & Config Manager | 1/1 | Complete    | 2026-07-08 |
-| 2. Local HTTP Proxy Server | 0/1 | Not started | - |
+| 2. Local HTTP Proxy Server | 1/1 | Complete    | 2026-07-08 |
 | 3. Basic Request/Response Translation | 0/1 | Not started | - |
 | 4. SSE Streaming Translation | 0/1 | Not started | - |
 | 5. Tool Calling Schema & Stream translation | 0/1 | Not started | - |
