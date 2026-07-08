@@ -12,14 +12,13 @@ Power Claude Code's terminal interface and agentic loop using any local or cloud
 
 ### Validated
 
-(None yet - ship to validate)
+- 🎉 CLI configuration TUI and provider selector — Phase 1
+- 🎉 Secure JSON config storage (0600 permissions) — Phase 1
+- 🎉 Dynamic model discovery with cache/preset fallback — Phase 1
+- 🎉 Default configuration bypass with keypress confirmation — Phase 1
 
 ### Active
 
-- [ ] Interactive CLI menu for provider selection (Anthropic, OpenRouter, NVIDIA NIM, OpenAI, Google Gemini, xAI, Ollama, LM Studio, Custom).
-- [ ] Secure local configuration and API key storage in `~/.claude-multiplex/config.json`.
-- [ ] Dynamic model listing by querying active provider endpoints (e.g., `/v1/models` or Ollama's `/api/tags`) and displaying a searchable picker in the CLI.
-- [ ] Option to configure a default model/provider to bypass the interactive menu on startup.
 - [ ] A local proxy server intercepting Claude Code requests sent to `ANTHROPIC_BASE_URL`.
 - [ ] Full request/response format translation between Anthropic Messages API (with tool calls & SSE streaming) and OpenAI Chat Completions API (used by most non-Anthropic providers).
 - [ ] Unified `/v1/models` endpoint in the proxy returning a prefixed list of models across all active/configured providers (e.g., `openrouter:meta-llama/llama-3-70b`, `ollama:qwen2.5-coder`).
@@ -69,4 +68,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-08 after initialization*
+*Last updated: 2026-07-08 after Phase 1*
