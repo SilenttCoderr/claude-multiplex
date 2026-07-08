@@ -9,10 +9,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Configuration & Keys (CONF)
 
-- [ ] **CONF-01**: User can interactively configure and persist API keys for providers in `~/.claude-multiplex/config.json`.
-- [ ] **CONF-02**: User can select a provider and model as default in config.
-- [ ] **CONF-03**: User can bypass the CLI menu if a default provider/model is set in config.
-- [ ] **CONF-04**: User can run `claude-multiplex --select` to force the selection menu even if a default is set.
+- [x] **CONF-01**: User can interactively configure and persist API keys for providers in `~/.claude-multiplex/config.json`.
+- [x] **CONF-02**: User can select a provider and model as default in config.
+- [x] **CONF-03**: User can bypass the CLI menu if a default provider/model is set in config.
+- [x] **CONF-04**: User can run `claude-multiplex --select` to force the selection menu even if a default is set.
 
 ### Proxy Server & Ports (PRXY)
 
@@ -66,10 +66,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CONF-01 | Phase 1 | Pending |
-| CONF-02 | Phase 1 | Pending |
-| CONF-03 | Phase 1 | Pending |
-| CONF-04 | Phase 1 | Pending |
+| CONF-01 | Phase 1 | Complete |
+| CONF-02 | Phase 1 | Complete |
+| CONF-03 | Phase 1 | Complete |
+| CONF-04 | Phase 1 | Complete |
 | PRXY-01 | Phase 2 | Pending |
 | PRXY-02 | Phase 2 | Pending |
 | PRXY-03 | Phase 2 | Pending |
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-08 after initial definition*
+*Last updated: 2026-07-08 after Phase 1*
