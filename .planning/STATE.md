@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-07-08)
 
 **Core value:** Power Claude Code's terminal interface and agentic loop using any local or cloud LLM provider seamlessly, with dynamic model selection inside the session.
-**Current focus:** Phase 4 — SSE Streaming Translation
+**Current focus:** Phase 5 — Tool Calling Schema & Stream translation
 
 ## Current Position
 
 Phase: 5
 Plan: Not started
-Status: Executing Phase 4
+Status: Ready to plan
 Last activity: 2026-07-08
 
-Progress: [████████████████████] 3/3 plans (100%)
+Progress: [████████████████████] 4/4 plans (100%)
 
 ## Performance Metrics
 
