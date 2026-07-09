@@ -3,7 +3,7 @@ import pc from 'picocolors';
 import { loadConfig, saveConfig } from './config.js';
 
 // Default model presets for providers when API is offline or cache is empty
-const PROVIDER_PRESETS = {
+export const PROVIDER_PRESETS = {
   anthropic: [
     { value: 'claude-3-7-sonnet-20250219', label: 'Claude 3.7 Sonnet' },
     { value: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet' },
@@ -72,7 +72,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
  * @param {string} apiKey - The provider API key (if needed)
  * @returns {Promise<Array<{value: string, label: string}>>} List of models
  */
-async function fetchModels(provider, apiKey, customBaseUrl = null) {
+export async function fetchModels(provider, apiKey, customBaseUrl = null) {
   let url = '';
   const headers = {};
 
