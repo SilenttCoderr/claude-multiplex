@@ -22,10 +22,12 @@ Power Claude Code's terminal interface and agentic loop using any local or cloud
 - 🎉 Bidirectional tool calling mapping (definitions, choices, history, sync responses, and streaming arguments deltas) — Phase 5
 - 🎉 Unified `/v1/models` endpoint returning prefixed models from active providers — Phase 6
 - 🎉 Dynamic request routing based on provider prefixes, allowing switching models mid-session — Phase 6
+- 🎉 Robust fallback engine mapping standard Claude slots to custom provider equivalents (configurable via fallbackMap) — Phase 7
+- 🎉 Global PATH binary check and interactive TTY subprocess spawning with signal propagation — Phase 7
 
 ### Active
 
-- [ ] Robust fallback engine mapping Claude Code's fallback slots (`haiku`, `sonnet`, `opus`) to equivalent models on the active provider to prevent crashes when Anthropic keys are absent.
+- [ ] (All Phase 1-7 core requirements are validated and complete!)
 
 ### Out of Scope
 
@@ -70,4 +72,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-09 after Phase 6*
+*Last updated: 2026-07-09 after Phase 7*
