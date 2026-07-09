@@ -11,7 +11,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 - [x] **Phase 3: Basic Request/Response Translation** - Prepending system prompts and mapping simple chat payloads. (completed 2026-07-08)
 - [x] **Phase 4: SSE Streaming Translation** - Line-buffered Server-Sent Events parser and stream writer. (completed 2026-07-08)
 - [x] **Phase 5: Tool Calling Schema & Stream translation** - Map Anthropic tool schemas to OpenAI functions and convert stream arguments. (completed 2026-07-09)
-- [ ] **Phase 6: Unified Model Discovery & Dynamic Routing** - Aggregate models on `/v1/models` and route requests by model prefix.
+- [x] **Phase 6: Unified Model Discovery & Dynamic Routing** - Aggregate models on `/v1/models` and route requests by model prefix. (completed 2026-07-09)
 - [ ] **Phase 7: Fallback Slots & Process Spawning** - Map default slots and launch Claude Code as a child process.
 - [ ] **Phase 8: End-to-End Integration & TUI refinement** - Connect all components and perform manual verification.
 
@@ -91,7 +91,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 06-01: Build aggregate model listing and prefix routing router.
+- [x] 06-01: Build aggregate model listing and prefix routing router.
 
 ### Phase 7: Fallback Slots & Process Spawning
 **Goal**: Implement fallback slots and child process runner.
@@ -129,6 +129,6 @@ Execution Order: Phases execute in numeric order: 1 ➔ 2 ➔ 3 ➔ 4 ➔ 5 ➔ 
 | 3. Basic Request/Response Translation | 1/1 | Complete    | 2026-07-08 |
 | 4. SSE Streaming Translation | 1/1 | Complete    | 2026-07-08 |
 | 5. Tool Calling Schema & Stream translation | 1/1 | Complete    | 2026-07-09 |
-| 6. Unified Model Discovery & Dynamic Routing | 0/1 | Not started | - |
+| 6. Unified Model Discovery & Dynamic Routing | 1/1 | Complete    | 2026-07-09 |
 | 7. Fallback Slots & Process Spawning | 0/1 | Not started | - |
 | 8. End-to-End Integration & TUI refinement | 0/1 | Not started | - |
