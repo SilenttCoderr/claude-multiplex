@@ -67,8 +67,8 @@ export async function startProxy(defaultPort = 4040) {
   const port = await findOpenPort(defaultPort);
   const app = express();
 
-  // Load JSON body parsing
-  app.use(express.json());
+  // Load JSON body parsing (set to 100mb to support large codebase context payloads)
+  app.use(express.json({ limit: '100mb' }));
 
   // Intercept request logs
   app.use((req, res, next) => {
