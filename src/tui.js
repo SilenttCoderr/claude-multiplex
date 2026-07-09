@@ -132,14 +132,10 @@ export async function fetchModels(provider, apiKey, customBaseUrl = null) {
 }
 
 /**
- * Runs the interactive terminal UI to configure providers, keys, and models.
- * @returns {Promise<{provider: string, model: string}>} Selected configuration
+ * Sub-flow: Configure an individual provider and its active model.
+ * @param {object} config - Configuration object
  */
-export async function runSetup() {
-  clack.intro(pc.cyan('Claude Code Multiplexer - Setup'));
-
-  const config = await loadConfig();
-
+async function configureProvider(config) {
   // 1. Choose Provider
   const provider = await clack.select({
     message: 'Select LLM Provider:',
@@ -157,8 +153,7 @@ export async function runSetup() {
   });
 
   if (clack.isCancel(provider)) {
-    clack.outro('Setup cancelled.');
-    process.exit(0);
+    return;
   }
 
   // 2. Configure Endpoint if Custom
@@ -174,8 +169,7 @@ export async function runSetup() {
     });
 
     if (clack.isCancel(url)) {
-      clack.outro('Setup cancelled.');
-      process.exit(0);
+      return;
     }
     customBaseUrl = url.trim();
   }
@@ -197,8 +191,7 @@ export async function runSetup() {
     });
 
     if (clack.isCancel(key)) {
-      clack.outro('Setup cancelled.');
-      process.exit(0);
+      return;
     }
 
     apiKey = key || existingKey;
@@ -240,12 +233,9 @@ export async function runSetup() {
   }
 
   // 5. Select Model
-  // Limit model choices dynamically if list is massive (e.g. OpenRouter)
   let displayedModels = [...modelsList];
-  let customSearch = false;
   
   if (provider === 'openrouter' && modelsList.length > 15) {
-    // Show curated/top models first, plus a search option
     const curatedList = PROVIDER_PRESETS.openrouter;
     displayedModels = [
       ...curatedList,
@@ -259,12 +249,10 @@ export async function runSetup() {
   });
 
   if (clack.isCancel(selectedModel)) {
-    clack.outro('Setup cancelled.');
-    process.exit(0);
+    return;
   }
 
   if (selectedModel === '__search__') {
-    customSearch = true;
     const customId = await clack.text({
       message: 'Enter custom Model ID (e.g., deepseek/deepseek-r1, openai/gpt-4o):',
       validate: (value) => {
@@ -273,8 +261,7 @@ export async function runSetup() {
     });
 
     if (clack.isCancel(customId)) {
-      clack.outro('Setup cancelled.');
-      process.exit(0);
+      return;
     }
     selectedModel = customId.trim();
   }
@@ -286,8 +273,7 @@ export async function runSetup() {
   });
 
   if (clack.isCancel(setAsDefault)) {
-    clack.outro('Setup cancelled.');
-    process.exit(0);
+    return;
   }
 
   // Update config
@@ -301,11 +287,152 @@ export async function runSetup() {
   }
 
   await saveConfig(config);
+  clack.note(pc.green(`Configured ${provider} successfully.`));
+}
 
-  clack.outro(pc.green(`Setup complete! Saved to config.json.`));
+/**
+ * Sub-flow: Setup slot-to-slot fallback model mappings.
+ * @param {object} config - Configuration object
+ */
+async function configureFallbacks(config) {
+  const activeProviders = Object.keys(config.providers || {});
+  if (activeProviders.length === 0) {
+    clack.note(pc.red('You must configure at least one provider first.'));
+    return;
+  }
+
+  const choices = [];
+  for (const provider of activeProviders) {
+    const models = config.modelCache?.[provider]?.models || PROVIDER_PRESETS[provider] || [];
+    for (const m of models) {
+      choices.push({
+        value: `${provider}:${m.value}`,
+        label: `[${provider}] ${m.label || m.value}`
+      });
+    }
+  }
+
+  if (choices.length === 0) {
+    clack.note(pc.red('No models found in provider caches or presets.'));
+    return;
+  }
+
+  clack.note(pc.cyan('Configure fallback mappings for standard Anthropic models:'));
+
+  const haiku = await clack.select({
+    message: 'Select model for Haiku slot (fast/cheap):',
+    options: choices
+  });
+  if (clack.isCancel(haiku)) return;
+
+  const sonnet = await clack.select({
+    message: 'Select model for Sonnet slot (standard editing):',
+    options: choices
+  });
+  if (clack.isCancel(sonnet)) return;
+
+  const opus = await clack.select({
+    message: 'Select model for Opus slot (heavy reasoning):',
+    options: choices
+  });
+  if (clack.isCancel(opus)) return;
+
+  config.fallbackMap = { haiku, sonnet, opus };
+  await saveConfig(config);
+  clack.note(pc.green('Successfully saved model fallback mappings.'));
+}
+
+/**
+ * Sub-flow: Wipe credentials/endpoints for configured providers.
+ * @param {object} config - Configuration object
+ */
+async function wipeProvider(config) {
+  const activeProviders = Object.keys(config.providers || {});
+  if (activeProviders.length === 0) {
+    clack.note(pc.yellow('No providers are currently configured.'));
+    return;
+  }
+
+  const providerToWipe = await clack.select({
+    message: 'Select provider configuration to wipe:',
+    options: activeProviders.map(p => ({ value: p, label: p }))
+  });
+
+  if (clack.isCancel(providerToWipe)) return;
+
+  const confirmWipe = await clack.confirm({
+    message: `Are you sure you want to completely wipe all settings and cache for ${providerToWipe}?`,
+    initialValue: false
+  });
+
+  if (clack.isCancel(confirmWipe) || !confirmWipe) return;
+
+  // Perform deletion
+  delete config.providers[providerToWipe];
+  if (config.modelCache?.[providerToWipe]) {
+    delete config.modelCache[providerToWipe];
+  }
+
+  // Remove corresponding fallback slots if they point to this provider
+  if (config.fallbackMap) {
+    for (const key of ['haiku', 'sonnet', 'opus']) {
+      if (config.fallbackMap[key]?.startsWith(`${providerToWipe}:`)) {
+        delete config.fallbackMap[key];
+      }
+    }
+  }
+
+  // Clear default provider/model if they match
+  if (config.defaultProvider === providerToWipe) {
+    config.defaultProvider = null;
+    config.defaultModel = null;
+  }
+
+  await saveConfig(config);
+  clack.note(pc.green(`Successfully cleared all settings for ${providerToWipe}.`));
+}
+
+/**
+ * Runs the interactive terminal UI to configure providers, keys, and models.
+ * @returns {Promise<{provider: string, model: string}>} Selected configuration
+ */
+export async function runSetup() {
+  clack.intro(pc.cyan('Claude Code Multiplexer - Setup'));
+
+  const config = await loadConfig();
+
+  while (true) {
+    const action = await clack.select({
+      message: 'Select action from the setup menu:',
+      options: [
+        { value: 'provider', label: '⚙️  Configure LLM Provider & Model' },
+        { value: 'fallbacks', label: '🔀 Customize Model Fallback Slots (Haiku, Sonnet, Opus)' },
+        { value: 'wipe', label: '🗑️  Wipe Configured Provider Credentials' },
+        { value: 'launch', label: '🚀 Exit Setup & Launch session' }
+      ]
+    });
+
+    if (clack.isCancel(action) || action === 'launch') {
+      if (!config.defaultProvider || !config.defaultModel) {
+        clack.note(pc.red('Error: Please configure at least one default provider and model before launching.'));
+        continue;
+      }
+      break;
+    }
+
+    if (action === 'provider') {
+      await configureProvider(config);
+    } else if (action === 'fallbacks') {
+      await configureFallbacks(config);
+    } else if (action === 'wipe') {
+      await wipeProvider(config);
+    }
+  }
+
+  clack.outro(pc.green('Exiting configuration wizard...'));
 
   return {
-    provider,
-    model: selectedModel
+    provider: config.defaultProvider,
+    model: config.defaultModel
   };
 }
