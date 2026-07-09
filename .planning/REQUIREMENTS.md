@@ -28,8 +28,8 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Tool Call Adapter (TOOL)
 
-- [ ] **TOOL-01**: Proxy translates Anthropic tool schemas (`input_schema`) in `/v1/messages` requests to OpenAI function call specifications (`parameters`).
-- [ ] **TOOL-02**: Proxy intercepts OpenAI streamed tool calls (arguments JSON chunks) and translates them into Anthropic `tool_use` type streaming events.
+- [x] **TOOL-01**: Proxy maps tool definitions request schema (Anthropic tool array `input_schema` mapped to OpenAI function parameters schema).
+- [x] **TOOL-02**: Proxy parses OpenAI function call deltas inside SSE stream to emit corresponding Anthropic `content_block_delta` frames containing `input_json_delta` fields.
 
 ### Model Discovery & Prefix Routing (ROUT)
 
@@ -76,8 +76,8 @@ Requirements for initial release. Each maps to roadmap phases.
 | TRAN-01 | Phase 3 | Complete |
 | TRAN-02 | Phase 4 | Complete |
 | TRAN-03 | Phase 4 | Complete |
-| TOOL-01 | Phase 5 | Pending |
-| TOOL-02 | Phase 5 | Pending |
+| TOOL-01 | Phase 5 | Complete |
+| TOOL-02 | Phase 5 | Complete |
 | ROUT-01 | Phase 6 | Pending |
 | ROUT-02 | Phase 6 | Pending |
 | ROUT-03 | Phase 6 | Pending |
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-08 after Phase 4*
+*Last updated: 2026-07-09 after Phase 5*
