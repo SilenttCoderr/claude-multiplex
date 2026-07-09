@@ -19,10 +19,10 @@ Power Claude Code's terminal interface and agentic loop using any local or cloud
 - 🎉 Local HTTP proxy server running Express with dynamic port scan and socket connection teardown — Phase 2
 - 🎉 Synchronous request/response format mapping and parameter sanitization — Phase 3
 - 🎉 SSE Response streaming translation with line buffering and StringDecoder boundaries — Phase 4
+- 🎉 Bidirectional tool calling mapping (definitions, choices, history, sync responses, and streaming arguments deltas) — Phase 5
 
 ### Active
 
-- [ ] Tool calling mapping (arguments streaming and tool result conversions) between Anthropic and OpenAI.
 - [ ] Unified `/v1/models` endpoint in the proxy returning a prefixed list of models across all active/configured providers (e.g., `openrouter:meta-llama/llama-3-70b`, `ollama:qwen2.5-coder`).
 - [ ] Dynamic request routing based on model prefixes, allowing switching providers/models mid-session using Claude Code's native `/model` command.
 - [ ] Robust fallback engine mapping Claude Code's fallback slots (`haiku`, `sonnet`, `opus`) to equivalent models on the active provider to prevent crashes when Anthropic keys are absent.
@@ -70,4 +70,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-07-08 after Phase 4*
+*Last updated: 2026-07-09 after Phase 5*
