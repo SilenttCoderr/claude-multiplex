@@ -235,12 +235,19 @@ async function configureProvider(config) {
   // 5. Select Model
   let displayedModels = [...modelsList];
   
-  if (provider === 'openrouter' && modelsList.length > 15) {
-    const curatedList = PROVIDER_PRESETS.openrouter;
-    displayedModels = [
-      ...curatedList,
-      { value: '__search__', label: '🔍 Search / Enter custom model ID...' }
-    ];
+  if (modelsList.length > 15) {
+    const presets = PROVIDER_PRESETS[provider] || [];
+    if (presets.length > 0) {
+      displayedModels = [
+        ...presets,
+        { value: '__search__', label: '🔍 Search / Enter custom model ID...' }
+      ];
+    } else {
+      displayedModels = [
+        ...modelsList.slice(0, 12),
+        { value: '__search__', label: '🔍 Search / Enter custom model ID...' }
+      ];
+    }
   }
 
   let selectedModel = await clack.select({
