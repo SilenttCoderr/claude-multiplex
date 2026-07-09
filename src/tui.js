@@ -295,6 +295,7 @@ async function configureProvider(config) {
 
   await saveConfig(config);
   clack.note(pc.green(`Configured ${provider} successfully.`));
+  return { provider, model: selectedModel };
 }
 
 /**
@@ -397,6 +398,7 @@ async function wipeProvider(config) {
 
   await saveConfig(config);
   clack.note(pc.green(`Successfully cleared all settings for ${providerToWipe}.`));
+  return providerToWipe;
 }
 
 /**
@@ -407,6 +409,10 @@ export async function runSetup() {
   clack.intro(pc.cyan('Claude Code Multiplexer - Setup'));
 
   const config = await loadConfig();
+  let lastConfigured = {
+    provider: config.defaultProvider,
+    model: config.defaultModel
+  };
 
   while (true) {
     const action = await clack.select({
@@ -420,7 +426,7 @@ export async function runSetup() {
     });
 
     if (clack.isCancel(action) || action === 'launch') {
-      if (!config.defaultProvider || !config.defaultModel) {
+      if (!lastConfigured.provider || !lastConfigured.model) {
         clack.note(pc.red('Error: Please configure at least one default provider and model before launching.'));
         continue;
       }
@@ -428,18 +434,24 @@ export async function runSetup() {
     }
 
     if (action === 'provider') {
-      await configureProvider(config);
+      const result = await configureProvider(config);
+      if (result) {
+        lastConfigured = result;
+      }
     } else if (action === 'fallbacks') {
       await configureFallbacks(config);
     } else if (action === 'wipe') {
-      await wipeProvider(config);
+      const wiped = await wipeProvider(config);
+      if (wiped && lastConfigured.provider === wiped) {
+        lastConfigured = {
+          provider: config.defaultProvider,
+          model: config.defaultModel
+        };
+      }
     }
   }
 
   clack.outro(pc.green('Exiting configuration wizard...'));
 
-  return {
-    provider: config.defaultProvider,
-    model: config.defaultModel
-  };
+  return lastConfigured;
 }
