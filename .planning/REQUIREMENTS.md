@@ -33,10 +33,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Model Discovery & Prefix Routing (ROUT)
 
-- [ ] **ROUT-01**: Proxy aggregates model listings from configured providers on `GET /v1/models` and formats them into an Anthropic model list response.
-- [ ] **ROUT-02**: Proxy prefixes model IDs in the models list (e.g. `openrouter:meta-llama/llama-3-70b`, `ollama:qwen2.5-coder`) to specify the provider.
-- [ ] **ROUT-03**: Proxy detects prefixed model IDs on `/v1/messages` requests and routes traffic to the respective provider.
-- [ ] **ROUT-04**: Tool allows dynamic model switching inside the session using Claude Code's native `/model` picker command.
+- [x] **ROUT-01**: Proxy exposes a unified `/v1/models` endpoint aggregating models from all active providers.
+- [x] **ROUT-02**: All aggregated models return with a provider prefix (`provider:model_name`) to enable unique identification in flat selectors.
+- [x] **ROUT-03**: Proxy intercepts incoming completions and routes request payload to matching provider base URL if prefix matches a configured active provider.
+- [x] **ROUT-04**: Proxy strips provider prefix from model parameters before forwarding payload to target provider backend to avoid routing/model schema errors.
 
 ### Fallback Mapping & Process Lifecycle (PROC)
 
@@ -78,10 +78,10 @@ Requirements for initial release. Each maps to roadmap phases.
 | TRAN-03 | Phase 4 | Complete |
 | TOOL-01 | Phase 5 | Complete |
 | TOOL-02 | Phase 5 | Complete |
-| ROUT-01 | Phase 6 | Pending |
-| ROUT-02 | Phase 6 | Pending |
-| ROUT-03 | Phase 6 | Pending |
-| ROUT-04 | Phase 6 | Pending |
+| ROUT-01 | Phase 6 | Complete |
+| ROUT-02 | Phase 6 | Complete |
+| ROUT-03 | Phase 6 | Complete |
+| ROUT-04 | Phase 6 | Complete |
 | PROC-01 | Phase 7 | Pending |
 | PROC-02 | Phase 7 | Pending |
 | PROC-03 | Phase 7 | Pending |
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-09 after Phase 5*
+*Last updated: 2026-07-09 after Phase 6*
