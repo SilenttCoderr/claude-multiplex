@@ -4,7 +4,21 @@ import { loadConfig } from '../src/config.js';
 import { runSetup } from '../src/tui.js';
 import { initLogger, logMessage } from '../src/logger.js';
 import { startProxy, stopProxy } from '../src/proxy.js';
+import { spawnSync, spawn } from 'child_process';
 import pc from 'picocolors';
+
+/**
+ * Checks if a global installation of the claude CLI is available on system PATH.
+ * @returns {boolean} True if global claude runs successfully, false otherwise.
+ */
+function hasGlobalClaude() {
+  try {
+    const res = spawnSync('claude', ['--version'], { stdio: 'ignore', shell: true });
+    return res.status === 0;
+  } catch (e) {
+    return false;
+  }
+}
 
 /**
  * Custom raw keypress listener to confirm default startup or open menu.
@@ -37,25 +51,6 @@ function waitForKeypress(promptText) {
       resolve(key);
     });
   });
-}
-
-/**
- * Configures process event listeners for graceful cleanup of proxy server resources.
- * @param {object} server - Express server instance
- */
-function setupGracefulTeardown(server) {
-  let isTearingDown = false;
-  const teardown = async (signal) => {
-    if (isTearingDown) return;
-    isTearingDown = true;
-    console.log(pc.gray(`\n\n  [Proxy] Received ${signal}. Shutting down proxy server...`));
-    await stopProxy(server);
-    console.log(pc.green('  [Proxy] Teardown complete. Exiting.'));
-    process.exit(0);
-  };
-
-  process.on('SIGINT', () => teardown('SIGINT'));
-  process.on('SIGTERM', () => teardown('SIGTERM'));
 }
 
 async function main() {
@@ -100,17 +95,62 @@ async function main() {
     await logMessage(`Starting session with provider: ${selectedConfig.provider}, model: ${selectedConfig.model}`);
 
     console.log(pc.cyan(`  Starting local HTTP proxy server...`));
-    const { server, port } = await startProxy(4040);
+    // startProxy(0) dynamically binds to a free port to avoid conflict collisions
+    const { server, port } = await startProxy(0);
     console.log(pc.green(`  [Proxy] Interception server active on port ${pc.bold(port)}`));
 
-    // Bind teardown signals
-    setupGracefulTeardown(server);
+    // Determine launch command and arguments
+    let cmd = 'npx';
+    let childArgs = ['@anthropic-ai/claude-code'];
 
-    console.log(pc.gray('\n  (Process spawning proxy setup will load in subsequent phases)'));
-    console.log(pc.gray('  Press Ctrl+C to terminate proxy session...\n'));
+    if (hasGlobalClaude()) {
+      cmd = 'claude';
+      childArgs = [];
+    }
 
-    // Keep process alive for now
-    await new Promise(() => {});
+    // Forward any CLI flags passed, excluding setup menu commands
+    const forwardedArgs = process.argv.slice(2).filter(arg => arg !== '-s' && arg !== '--select');
+    childArgs.push(...forwardedArgs);
+
+    // Build process environment variables with dynamic proxy port
+    const env = {
+      ...process.env,
+      ANTHROPIC_BASE_URL: `http://localhost:${port}`,
+      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || config.providers.anthropic?.apiKey || 'sk-ant-dummy-multiplex-123'
+    };
+
+    console.log(pc.cyan(`  Spawning Claude Code session (using ${pc.bold(cmd)})...`));
+    console.log('');
+
+    // Spawn child
+    const child = spawn(cmd, childArgs, {
+      stdio: 'inherit',
+      env: env,
+      shell: true
+    });
+
+    // Propagate signals to child process group
+    const forwardSignal = (sig) => {
+      if (child.pid) {
+        try {
+          child.kill(sig);
+        } catch (e) {}
+      }
+    };
+    process.on('SIGINT', () => forwardSignal('SIGINT'));
+    process.on('SIGTERM', () => forwardSignal('SIGTERM'));
+
+    child.on('exit', async (code) => {
+      logMessage(`Claude Code session exited with code ${code}`);
+      await stopProxy(server);
+      process.exit(code ?? 0);
+    });
+
+    child.on('error', async (err) => {
+      console.error(pc.red(`  [Proxy] Failed to launch Claude Code CLI: ${err.message}`));
+      await stopProxy(server);
+      process.exit(1);
+    });
   }
 }
 
