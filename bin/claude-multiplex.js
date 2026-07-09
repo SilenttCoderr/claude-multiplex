@@ -99,8 +99,8 @@ async function main() {
     await logMessage(`Starting session with provider: ${selectedConfig.provider}, model: ${selectedConfig.model}`);
 
     console.log(pc.cyan(`  Starting local HTTP proxy server...`));
-    // startProxy(0) dynamically binds to a free port to avoid conflict collisions
-    const { server, port } = await startProxy(0);
+    // startProxy(4040) dynamically binds to a free port to avoid conflict collisions
+    const { server, port } = await startProxy(4040);
     console.log(pc.green(`  [Proxy] Interception server active on port ${pc.bold(port)}`));
 
     // Determine launch command and arguments
