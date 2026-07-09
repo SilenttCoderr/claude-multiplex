@@ -26,6 +26,10 @@ function hasGlobalClaude() {
  * @returns {Promise<string>} The key pressed
  */
 function waitForKeypress(promptText) {
+  if (!process.stdin.isTTY) {
+    return Promise.resolve('\n');
+  }
+
   process.stdout.write(promptText);
   
   // Enable raw mode to read single character keypresses
