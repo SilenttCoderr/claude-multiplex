@@ -1,11 +1,5 @@
 import { StringDecoder } from 'string_decoder';
 
-/**
- * Translates an Anthropic /v1/messages request body into an OpenAI-compatible /v1/chat/completions request body.
- * Sanitizes parameters to prevent 400 Bad Request errors on standard OpenAI endpoints.
- * @param {object} anthropicBody - Incoming Anthropic request payload
- * @returns {object} Translated OpenAI request payload
- */
 export function translateRequest(anthropicBody) {
   const {
     model,
@@ -15,7 +9,9 @@ export function translateRequest(anthropicBody) {
     stop_sequences,
     temperature,
     top_p,
-    stream
+    stream,
+    tools,
+    tool_choice
   } = anthropicBody;
 
   const openaiMessages = [];
@@ -28,30 +24,92 @@ export function translateRequest(anthropicBody) {
     });
   }
 
-  // 2. Map Messages & Content Blocks (Dual Mapping)
+  // 2. Map Messages & Content Blocks (Dual Mapping with Tool Support)
   for (const msg of messages) {
-    let content = '';
-    
     if (typeof msg.content === 'string') {
-      content = msg.content;
+      openaiMessages.push({
+        role: msg.role,
+        content: msg.content
+      });
     } else if (Array.isArray(msg.content)) {
-      // Map only text blocks for now (tool calls are deferred to Phase 5)
-      const textBlocks = msg.content.filter(block => block.type === 'text');
-      
-      if (textBlocks.length === 1) {
-        content = textBlocks[0].text;
-      } else if (textBlocks.length > 1) {
-        content = textBlocks.map(block => ({
-          type: 'text',
-          text: block.text
-        }));
-      }
-    }
+      // Check for user tool results
+      if (msg.role === 'user' && msg.content.some(block => block.type === 'tool_result')) {
+        // Push any regular text content blocks first
+        const textBlocks = msg.content.filter(block => block.type === 'text');
+        if (textBlocks.length > 0) {
+          const userText = textBlocks.map(block => block.text).join('\n');
+          openaiMessages.push({
+            role: 'user',
+            content: userText
+          });
+        }
 
-    openaiMessages.push({
-      role: msg.role,
-      content
-    });
+        // Push each tool result as a separate OpenAI tool message
+        const resultBlocks = msg.content.filter(block => block.type === 'tool_result');
+        for (const block of resultBlocks) {
+          let contentStr = '';
+          if (typeof block.content === 'string') {
+            contentStr = block.content;
+          } else if (Array.isArray(block.content)) {
+            contentStr = block.content
+              .filter(sub => sub.type === 'text')
+              .map(sub => sub.text)
+              .join('\n');
+          }
+          openaiMessages.push({
+            role: 'tool',
+            tool_call_id: block.tool_use_id,
+            content: contentStr
+          });
+        }
+      } 
+      // Check for assistant tool uses
+      else if (msg.role === 'assistant' && msg.content.some(block => block.type === 'tool_use')) {
+        const textBlocks = msg.content.filter(block => block.type === 'text');
+        const toolUseBlocks = msg.content.filter(block => block.type === 'tool_use');
+
+        const toolCalls = toolUseBlocks.map(block => ({
+          id: block.id,
+          type: 'function',
+          function: {
+            name: block.name,
+            arguments: JSON.stringify(block.input || {})
+          }
+        }));
+
+        const assistantMsg = {
+          role: 'assistant',
+          content: textBlocks.map(block => block.text).join('\n') || null
+        };
+        if (toolCalls.length > 0) {
+          assistantMsg.tool_calls = toolCalls;
+        }
+        openaiMessages.push(assistantMsg);
+      } 
+      // Regular content blocks mapping (text only)
+      else {
+        const textBlocks = msg.content.filter(block => block.type === 'text');
+        let content = '';
+        if (textBlocks.length === 1) {
+          content = textBlocks[0].text;
+        } else if (textBlocks.length > 1) {
+          content = textBlocks.map(block => ({
+            type: 'text',
+            text: block.text
+          }));
+        }
+        openaiMessages.push({
+          role: msg.role,
+          content
+        });
+      }
+    } else {
+      // Fallback for empty or unknown content
+      openaiMessages.push({
+        role: msg.role,
+        content: ''
+      });
+    }
   }
 
   // 3. Build & Sanitize Parameters
@@ -77,6 +135,34 @@ export function translateRequest(anthropicBody) {
     openaiBody.top_p = top_p;
   }
 
+  // Map Tools Schema
+  if (tools && Array.isArray(tools)) {
+    openaiBody.tools = tools.map(tool => ({
+      type: 'function',
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.input_schema
+      }
+    }));
+  }
+
+  // Map Tool Choice Option
+  if (tool_choice) {
+    if (tool_choice.type === 'auto') {
+      openaiBody.tool_choice = 'auto';
+    } else if (tool_choice.type === 'any') {
+      openaiBody.tool_choice = 'required';
+    } else if (tool_choice.type === 'tool') {
+      openaiBody.tool_choice = {
+        type: 'function',
+        function: {
+          name: tool_choice.name
+        }
+      };
+    }
+  }
+
   return openaiBody;
 }
 
@@ -91,10 +177,38 @@ export function translateResponse(openaiBody, requestedModel) {
   const message = choice.message || {};
   const contentText = message.content || '';
 
+  const content = [];
+  if (contentText) {
+    content.push({
+      type: 'text',
+      text: contentText
+    });
+  }
+
+  // Map tool calls if returned
+  if (message.tool_calls && Array.isArray(message.tool_calls)) {
+    for (const tc of message.tool_calls) {
+      let inputObj = {};
+      try {
+        inputObj = JSON.parse(tc.function.arguments || '{}');
+      } catch (e) {
+        inputObj = { raw_arguments: tc.function.arguments };
+      }
+      content.push({
+        type: 'tool_use',
+        id: tc.id,
+        name: tc.function.name,
+        input: inputObj
+      });
+    }
+  }
+
   // Map finish_reason to stop_reason
   let stopReason = 'end_turn';
   if (choice.finish_reason === 'length') {
     stopReason = 'max_tokens';
+  } else if (choice.finish_reason === 'tool_calls') {
+    stopReason = 'tool_use';
   } else if (choice.finish_reason === 'stop') {
     stopReason = 'end_turn';
   }
@@ -104,12 +218,7 @@ export function translateResponse(openaiBody, requestedModel) {
     type: 'message',
     role: 'assistant',
     model: requestedModel,
-    content: [
-      {
-        type: 'text',
-        text: contentText
-      }
-    ],
+    content: content.length > 0 ? content : [{ type: 'text', text: '' }],
     stop_reason: stopReason,
     stop_sequence: null,
     usage: {
