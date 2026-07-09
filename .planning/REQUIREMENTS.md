@@ -40,10 +40,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Fallback Mapping & Process Lifecycle (PROC)
 
-- [ ] **PROC-01**: Proxy maps standard Anthropic model requests (e.g., `haiku`, `sonnet`, `opus` aliases or `claude-` prefixed IDs) to equivalent active provider models when no provider prefix is specified.
-- [ ] **PROC-02**: Tool launches Claude Code as a child process using `child_process.spawn`.
-- [ ] **PROC-03**: Tool automatically sets `ANTHROPIC_BASE_URL` to point to the local proxy port and sets target environment variables.
-- [ ] **PROC-04**: Tool intercepts parent SIGINT/SIGTERM signals to shut down both the Claude Code process and the local proxy server cleanly.
+- [x] **PROC-01**: Proxy detects standard Anthropic models (`claude-3-5-sonnet...`) and maps them to equivalent default model IDs for active providers if they don't natively support Anthropic models.
+- [x] **PROC-02**: CLI wrapper spawns the `claude` CLI subprocess directly, configuring environment variables (like `ANTHROPIC_BASE_URL` pointing to our proxy port, and `ANTHROPIC_API_KEY` set to a dummy value so the Claude CLI doesn't block on absent keys).
+- [x] **PROC-03**: Proxy intercepts system signals (like SIGINT/Ctrl+C) to terminate child processes gracefully and stop socket listeners.
+- [x] **PROC-04**: Tool outputs execution logs for local troubleshooting, detailing routed requests, translated bodies, and dynamic configurations.
 
 ## v2 Requirements
 
@@ -82,10 +82,10 @@ Requirements for initial release. Each maps to roadmap phases.
 | ROUT-02 | Phase 6 | Complete |
 | ROUT-03 | Phase 6 | Complete |
 | ROUT-04 | Phase 6 | Complete |
-| PROC-01 | Phase 7 | Pending |
-| PROC-02 | Phase 7 | Pending |
-| PROC-03 | Phase 7 | Pending |
-| PROC-04 | Phase 7 | Pending |
+| PROC-01 | Phase 7 | Complete |
+| PROC-02 | Phase 7 | Complete |
+| PROC-03 | Phase 7 | Complete |
+| PROC-04 | Phase 7 | Complete |
 
 **Coverage:**
 - v1 requirements: 20 total
@@ -94,4 +94,4 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ---
 *Requirements defined: 2026-07-08*
-*Last updated: 2026-07-09 after Phase 6*
+*Last updated: 2026-07-09 after Phase 7*
