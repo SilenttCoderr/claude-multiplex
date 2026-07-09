@@ -172,6 +172,21 @@ export async function startProxy(defaultPort = 4040) {
         });
       }
 
+      // Apply fallback slot mapping if model is standard Anthropic but provider is not direct Anthropic
+      if (typeof req.body.model === 'string' && req.body.model.startsWith('claude-')) {
+        if (defaultProvider !== 'anthropic') {
+          let slot = 'sonnet';
+          if (req.body.model.includes('haiku')) slot = 'haiku';
+          else if (req.body.model.includes('opus')) slot = 'opus';
+
+          const mappedModel = config.fallbackMap?.[slot] || config.defaultModel;
+          if (mappedModel) {
+            logMessage(`Mapping fallback slot: ${req.body.model} -> ${mappedModel}`);
+            req.body.model = mappedModel;
+          }
+        }
+      }
+
       // Check if request model is prefixed, e.g. "provider:model"
       let provider = defaultProvider;
       let modelId = req.body.model;
