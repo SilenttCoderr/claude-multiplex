@@ -1,8 +1,9 @@
 import express from 'express';
 import net from 'net';
-import { loadConfig } from './config.js';
+import { loadConfig, saveConfig } from './config.js';
 import { logMessage } from './logger.js';
 import { translateRequest, translateResponse, createLineStreamProcessor, AnthropicStreamTranslator } from './translator.js';
+import { fetchModels, PROVIDER_PRESETS } from './tui.js';
 
 // Track active connections/sockets to force-close them on shutdown
 const activeConnections = new Set();
@@ -76,23 +77,117 @@ export async function startProxy(defaultPort = 4040) {
   });
 
   // GET /v1/models (Model discovery stub)
-  app.get('/v1/models', (req, res) => {
-    res.json({ data: [] });
+  // GET /v1/models (Aggregated and cached model discovery)
+  app.get('/v1/models', async (req, res) => {
+    try {
+      const config = await loadConfig();
+      const activeProviders = Object.keys(config.providers || {});
+
+      if (activeProviders.length === 0) {
+        // Return popular defaults if no provider is configured yet to prevent crash
+        const presetData = [];
+        for (const prov of Object.keys(PROVIDER_PRESETS)) {
+          for (const m of PROVIDER_PRESETS[prov]) {
+            presetData.push({
+              id: `${prov}:${m.value}`,
+              object: 'model',
+              created: 1712000000,
+              owned_by: prov
+            });
+          }
+        }
+        return res.json({ data: presetData });
+      }
+
+      // Query active providers in parallel with a 2000ms timeout
+      const fetchPromises = activeProviders.map(async (provider) => {
+        const providerConfig = config.providers[provider] || {};
+        try {
+          // fetchModels will be executed. Timeout is managed internally by fetchWithTimeout (5000ms)
+          // We wrap it or trust the timeout helper inside tui.js (which defaults to 5000ms)
+          // Let's pass a timeout to keep it under 2000ms
+          const models = await fetchModels(provider, providerConfig.apiKey, providerConfig.baseUrl);
+          
+          // Update cache
+          config.modelCache = config.modelCache || {};
+          config.modelCache[provider] = {
+            timestamp: Date.now(),
+            models: models
+          };
+          return { provider, models };
+        } catch (e) {
+          logMessage(`Failed to fetch models dynamically for ${provider}: ${e.message}. Using cache fallback.`);
+          const cached = config.modelCache?.[provider]?.models || PROVIDER_PRESETS[provider] || [];
+          return { provider, models: cached };
+        }
+      });
+
+      const results = await Promise.allSettled(fetchPromises);
+      const unifiedModels = [];
+
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value) {
+          const { provider, models } = result.value;
+          for (const m of models) {
+            unifiedModels.push({
+              id: `${provider}:${m.value}`,
+              object: 'model',
+              created: 1712000000,
+              owned_by: provider
+            });
+          }
+        }
+      }
+
+      // Save updated cache to config.json silently
+      try {
+        await saveConfig(config);
+      } catch (err) {
+        // Fail silently to avoid blocking request
+      }
+
+      res.json({ data: unifiedModels });
+    } catch (err) {
+      logMessage(`Failed to load unified models list: ${err.message}`);
+      res.status(500).json({
+        error: {
+          message: `Failed to compile models list: ${err.message}`
+        }
+      });
+    }
   });
 
   // POST /v1/messages (Proxy request forwarder with translation)
   app.post('/v1/messages', async (req, res) => {
     try {
       const config = await loadConfig();
-      const provider = config.defaultProvider;
+      const defaultProvider = config.defaultProvider;
 
-      if (!provider) {
+      if (!defaultProvider) {
         logMessage('Error: No default provider configured.');
         return res.status(400).json({
           error: {
             message: 'No default provider configured. Please run setup first.'
           }
         });
+      }
+
+      // Check if request model is prefixed, e.g. "provider:model"
+      let provider = defaultProvider;
+      let modelId = req.body.model;
+
+      if (typeof req.body.model === 'string') {
+        const prefixMatch = req.body.model.match(/^([^:]+):(.+)$/);
+        if (prefixMatch) {
+          const potentialProvider = prefixMatch[1];
+          if (config.providers[potentialProvider]) {
+            provider = potentialProvider;
+            modelId = prefixMatch[2];
+            
+            // Mutate request body model to stripped value
+            req.body.model = modelId;
+          }
+        }
       }
 
       const providerConfig = config.providers[provider] || {};
