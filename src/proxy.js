@@ -186,6 +186,13 @@ export async function startProxy(defaultPort = 4040) {
                   streamTranslator.pushToken(text);
                 }
 
+                // Check for streaming tool calls
+                if (delta.tool_calls && Array.isArray(delta.tool_calls)) {
+                  for (const tc of delta.tool_calls) {
+                    streamTranslator.pushToolCall(tc);
+                  }
+                }
+
                 if (choice.finish_reason) {
                   lastFinishReason = choice.finish_reason;
                 }
