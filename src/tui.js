@@ -106,7 +106,11 @@ export async function fetchModels(provider, apiKey, customBaseUrl = null) {
       headers['anthropic-version'] = '2023-06-01';
       break;
     default:
-      throw new Error(`Unsupported provider for dynamic fetch: ${provider}`);
+      if (customBaseUrl) {
+        url = `${customBaseUrl.replace(/\/$/, '')}/models`;
+      } else {
+        throw new Error(`Unsupported provider for dynamic fetch: ${provider}`);
+      }
   }
 
   const res = await fetchWithTimeout(url, { headers });
