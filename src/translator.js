@@ -145,6 +145,9 @@ export function translateRequest(anthropicBody) {
 
   // Map Tools Schema (Limit to maximum 128 items to satisfy provider bounds like Groq/DeepInfra)
   if (tools && Array.isArray(tools)) {
+    if (tools.length > 128) {
+      console.error(`Warning: request contained ${tools.length} tools; truncated to 128 to satisfy provider limits. Calls to dropped tools will fail.`);
+    }
     const limitedTools = tools.slice(0, 128);
     openaiBody.tools = limitedTools.map(tool => ({
       type: 'function',
