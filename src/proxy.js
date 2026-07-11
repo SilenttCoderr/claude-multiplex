@@ -2,7 +2,7 @@ import express from 'express';
 import net from 'net';
 import { loadConfig, saveConfig } from './config.js';
 import { logMessage } from './logger.js';
-import { translateRequest, translateResponse, createLineStreamProcessor, AnthropicStreamTranslator } from './translator.js';
+import { translateRequest, translateResponse, createLineStreamProcessor, AnthropicStreamTranslator, estimateTokenCount } from './translator.js';
 import { fetchModels, PROVIDER_PRESETS } from './tui.js';
 
 // Track active connections/sockets to force-close them on shutdown
@@ -48,7 +48,7 @@ export async function findOpenPort(startPort) {
       }
     });
 
-    server.listen(startPort, () => {
+    server.listen(startPort, '127.0.0.1', () => {
       const { port } = server.address();
       server.close(() => {
         resolve(port);
@@ -159,6 +159,17 @@ export async function startProxy(defaultPort = 4040) {
 
   // POST /v1/messages (Proxy request forwarder with translation)
   app.post('/v1/messages', async (req, res) => {
+    // Declared here (not inside try) so the catch block below can still see them.
+    const CONNECT_TIMEOUT_MS = 30000; // time allowed to receive response headers
+    let timedOut = false;
+    let timeoutId = null;
+    let provider = null;
+
+    // Prevent a client-side socket error from becoming an unhandled 'error' event
+    res.on('error', (err) => {
+      logMessage(`Client response socket error: ${err.message}`);
+    });
+
     try {
       const config = await loadConfig();
       const defaultProvider = config.defaultProvider;
@@ -188,7 +199,7 @@ export async function startProxy(defaultPort = 4040) {
       }
 
       // Check if request model is prefixed, e.g. "provider:model"
-      let provider = defaultProvider;
+      provider = defaultProvider;
       let modelId = req.body.model;
 
       if (typeof req.body.model === 'string') {
@@ -226,8 +237,15 @@ export async function startProxy(defaultPort = 4040) {
         }
       }
 
-      // 1. Setup AbortController for client disconnect cleanup
+      // 1. Setup AbortController for client disconnect cleanup + a connect timeout so a
+      // hung/unreachable provider fails fast instead of hanging the request forever.
       const controller = new AbortController();
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        logMessage(`Request to ${provider} timed out after ${CONNECT_TIMEOUT_MS}ms waiting for a response.`);
+        controller.abort();
+      }, CONNECT_TIMEOUT_MS);
+
       req.on('close', () => {
         if (isStreaming) {
           logMessage('Client closed connection. Aborting outbound stream fetch...');
@@ -236,13 +254,14 @@ export async function startProxy(defaultPort = 4040) {
       });
 
       logMessage(`Forwarding to ${provider} API completions URL (stream=${isStreaming}): ${targetUrl}`);
-      
+
       const response = await fetch(targetUrl, {
         method: 'POST',
         headers: headers,
         body: JSON.stringify(targetBody),
         signal: controller.signal
       });
+      clearTimeout(timeoutId); // headers received — streaming body has no further timeout
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -272,7 +291,7 @@ export async function startProxy(defaultPort = 4040) {
           return;
         }
 
-        const streamTranslator = new AnthropicStreamTranslator(res, req.body.model);
+        const streamTranslator = new AnthropicStreamTranslator(res, req.body.model, estimateTokenCount(req.body));
         let lastFinishReason = 'stop';
         let lastUsage = {};
 
@@ -326,9 +345,12 @@ export async function startProxy(defaultPort = 4040) {
         for await (const chunk of response.body) {
           processor.processChunk(chunk);
         }
-        
-        processor.flush();
-        streamTranslator.terminate(lastFinishReason, lastUsage);
+
+        // Skip finalization if the line-limit handler already errored and ended the response
+        if (!processor.isStopped()) {
+          processor.flush();
+          streamTranslator.terminate(lastFinishReason, lastUsage);
+        }
       } else {
         // 3. Handle Synchronous Response Flow
         const body = await response.json();
@@ -336,7 +358,18 @@ export async function startProxy(defaultPort = 4040) {
         res.json(finalBody);
       }
     } catch (err) {
+      clearTimeout(timeoutId);
       if (err.name === 'AbortError') {
+        if (timedOut && !res.headersSent) {
+          // Our own connect-timeout fired, not a client disconnect — the client is still
+          // waiting, so it must get a response instead of hanging forever.
+          logMessage(`Proxy timed out waiting for ${provider} after ${CONNECT_TIMEOUT_MS}ms.`);
+          return res.status(504).json({
+            error: {
+              message: `Timed out waiting for ${provider} to respond after ${CONNECT_TIMEOUT_MS}ms.`
+            }
+          });
+        }
         logMessage('Fetch aborted cleanly on client close.');
         return;
       }
@@ -347,15 +380,18 @@ export async function startProxy(defaultPort = 4040) {
             message: `Proxy failed to connect to the backend provider: ${err.message}`
           }
         });
+      } else if (!res.writableEnded) {
+        // Headers already flushed (mid-stream upstream failure) — end the SSE stream
+        // with an error frame instead of leaving the client hanging forever.
+        res.write(`event: error\ndata: {"error": {"type": "api_error", "message": "${err.message}"}}\n\n`);
+        res.end();
       }
     }
   });
 
   // POST /v1/messages/count_tokens (Token counter stub)
   app.post('/v1/messages/count_tokens', (req, res) => {
-    const bodyStr = JSON.stringify(req.body || {});
-    const count = Math.ceil(bodyStr.length / 4); // Simple character length-based token estimation
-    res.json({ input_tokens: count });
+    res.json({ input_tokens: estimateTokenCount(req.body) });
   });
 
   // Fallback 404 for unknown endpoints
@@ -365,8 +401,10 @@ export async function startProxy(defaultPort = 4040) {
   });
 
   return new Promise((resolve) => {
-    const server = app.listen(port, () => {
-      logMessage(`Proxy server successfully started listening on port ${port}`);
+    // Bind explicitly to loopback only — this proxy forwards requests using stored
+    // provider API keys with no authentication, so it must not be reachable from the network.
+    const server = app.listen(port, '127.0.0.1', () => {
+      logMessage(`Proxy server successfully started listening on 127.0.0.1:${port}`);
 
       // Track active connections for graceful/forced shutdown
       server.on('connection', (socket) => {

@@ -20,15 +20,21 @@ export async function loadConfig() {
     const data = await fs.readFile(configPath, 'utf8');
     return JSON.parse(data);
   } catch (error) {
-    if (error.code === 'ENOENT') {
-      return {
-        defaultProvider: null,
-        defaultModel: null,
-        providers: {},
-        modelCache: {}
-      };
+    if (error.code !== 'ENOENT') {
+      // Corrupt or unreadable config: back it up and fall back to defaults
+      try {
+        await fs.copyFile(configPath, `${configPath}.bak`);
+      } catch (backupError) {
+        // Best-effort backup; ignore failures
+      }
+      console.error(`Warning: could not read config at ${configPath} (${error.message}). Backed up to ${configPath}.bak and using defaults.`);
     }
-    throw error;
+    return {
+      defaultProvider: null,
+      defaultModel: null,
+      providers: {},
+      modelCache: {}
+    };
   }
 }
 
@@ -44,18 +50,33 @@ export async function saveConfig(config) {
   // Ensure config directory exists
   await fs.mkdir(dir, { recursive: true });
   
-  // Save with restricted permissions (0o600 = owner read/write only)
-  await fs.writeFile(configPath, JSON.stringify(config, null, 2), {
-    encoding: 'utf8',
-    mode: 0o600
-  });
+  // Write to a temp file in the same directory, then rename over the target
+  // so a crash mid-write can never leave a truncated config.json.
+  const tmpPath = `${configPath}.tmp-${process.pid}`;
+  try {
+    // Save with restricted permissions (0o600 = owner read/write only)
+    await fs.writeFile(tmpPath, JSON.stringify(config, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600
+    });
 
-  // Explicitly force permissions on non-Windows platforms to make sure it's 0600
-  if (process.platform !== 'win32') {
-    try {
-      await fs.chmod(configPath, 0o600);
-    } catch (err) {
-      // Quietly continue if chmod fails due to environment constraints
+    // Explicitly force permissions on non-Windows platforms to make sure it's 0600
+    if (process.platform !== 'win32') {
+      try {
+        await fs.chmod(tmpPath, 0o600);
+      } catch (err) {
+        // Quietly continue if chmod fails due to environment constraints
+      }
     }
+
+    await fs.rename(tmpPath, configPath);
+  } catch (error) {
+    // Best-effort cleanup of the temp file before rethrowing
+    try {
+      await fs.unlink(tmpPath);
+    } catch (cleanupError) {
+      // Ignore cleanup failures
+    }
+    throw error;
   }
 }

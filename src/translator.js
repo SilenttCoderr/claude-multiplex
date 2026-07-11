@@ -238,15 +238,20 @@ export function translateResponse(openaiBody, requestedModel) {
 export function createLineStreamProcessor(onLine, onLimitExceeded) {
   const decoder = new StringDecoder('utf8');
   let buffer = '';
+  let stopped = false; // trips once, prevents repeated onLimitExceeded/onLine calls after a fatal error
   const MAX_LINE_LENGTH = 64 * 1024; // 64KB limit
 
   return {
     processChunk(chunk) {
+      if (stopped) return;
+
       // Safely decode chunks to prevent multi-byte UTF-8 character corruption on boundaries
       buffer += decoder.write(chunk);
 
       // Check for buffer overflow if no newline is encountered
       if (buffer.length > MAX_LINE_LENGTH && !buffer.includes('\n')) {
+        stopped = true;
+        buffer = '';
         onLimitExceeded(new Error('Buffer limit exceeded: line exceeds 64KB without newline.'));
         return;
       }
@@ -259,13 +264,30 @@ export function createLineStreamProcessor(onLine, onLimitExceeded) {
       }
     },
     flush() {
+      if (stopped) return;
       // Flush remaining decoded characters
       buffer += decoder.end();
       if (buffer.trim()) {
         onLine(buffer.trim());
       }
+    },
+    isStopped() {
+      return stopped;
     }
   };
+}
+
+/**
+ * Rough token count estimate (chars / 4) for a request body, used both by the
+ * /v1/messages/count_tokens stub and as a placeholder input_tokens value for
+ * streaming responses (see AnthropicStreamTranslator), since the real prompt
+ * token count usually isn't known until the provider's stream has finished.
+ * @param {object} body - Any JSON-serializable request/response body
+ * @returns {number} Estimated token count
+ */
+export function estimateTokenCount(body) {
+  const bodyStr = JSON.stringify(body || {});
+  return Math.ceil(bodyStr.length / 4);
 }
 
 /**
@@ -275,12 +297,18 @@ export class AnthropicStreamTranslator {
   /**
    * @param {object} res - Express response instance
    * @param {string} modelId - Original requested model ID
+   * @param {number} [estimatedInputTokens=0] - Estimated prompt token count (real value usually isn't
+   *   known yet when message_start must be sent, so callers pass a best-effort estimate).
    */
-  constructor(res, modelId) {
+  constructor(res, modelId, estimatedInputTokens = 0) {
     this.res = res;
     this.modelId = modelId;
+    this.estimatedInputTokens = estimatedInputTokens;
     this.hasSentStart = false;
     this.messageId = `msg_proxy_${Date.now()}`;
+    this.contentBlockIndex = -1;
+    this.activeToolCall = null;
+    this.activeBlockType = null; // null | 'text' | 'tool_use' — tracks what kind of block contentBlockIndex currently points to
   }
 
   /**
@@ -289,6 +317,7 @@ export class AnthropicStreamTranslator {
    * @param {object} data - Data payload
    */
   writeFrame(event, data) {
+    if (this.res.writableEnded) return;
     this.res.write(`event: ${event}\n`);
     this.res.write(`data: ${JSON.stringify(data)}\n\n`);
   }
@@ -312,29 +341,43 @@ export class AnthropicStreamTranslator {
           stop_reason: null,
           stop_sequence: null,
           usage: {
-            input_tokens: 0,
+            input_tokens: this.estimatedInputTokens,
             output_tokens: 0
           }
         }
       });
+      this.hasSentStart = true;
+    }
+
+    // If a different kind of block (e.g. a tool_use block) is currently open, close it
+    // before starting/continuing a text block — blocks can't change type mid-stream.
+    if (this.activeBlockType !== 'text') {
+      if (this.contentBlockIndex !== -1) {
+        this.writeFrame('content_block_stop', {
+          type: 'content_block_stop',
+          index: this.contentBlockIndex
+        });
+      }
+
+      this.contentBlockIndex = this.contentBlockIndex === -1 ? 0 : this.contentBlockIndex + 1;
+      this.activeToolCall = null;
+      this.activeBlockType = 'text';
 
       // Emit content_block_start
       this.writeFrame('content_block_start', {
         type: 'content_block_start',
-        index: 0,
+        index: this.contentBlockIndex,
         content_block: {
           type: 'text',
           text: ''
         }
       });
-
-      this.hasSentStart = true;
     }
 
     // Emit content_block_delta
     this.writeFrame('content_block_delta', {
       type: 'content_block_delta',
-      index: 0,
+      index: this.contentBlockIndex,
       delta: {
         type: 'text_delta',
         text: tokenText
@@ -343,21 +386,134 @@ export class AnthropicStreamTranslator {
   }
 
   /**
+   * Pushes a parsed streaming tool call delta chunk to the stream.
+   * Emits message_start and content_block_start type tool_use frames.
+   * @param {object} toolCall - The tool call chunk object containing index, id, name, and arguments
+   */
+  pushToolCall(toolCall) {
+    if (!this.hasSentStart) {
+      // Emit message_start
+      this.writeFrame('message_start', {
+        type: 'message_start',
+        message: {
+          id: this.messageId,
+          type: 'message',
+          role: 'assistant',
+          model: this.modelId,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: {
+            input_tokens: this.estimatedInputTokens,
+            output_tokens: 0
+          }
+        }
+      });
+      this.hasSentStart = true;
+    }
+
+    const isNewToolBlock = this.activeBlockType !== 'tool_use' || !this.activeToolCall || this.activeToolCall.index !== toolCall.index;
+
+    if (isNewToolBlock) {
+      // Whatever block was active (text or a different tool call) needs to be closed first —
+      // blocks can't change type or identity mid-stream.
+      if (this.contentBlockIndex !== -1) {
+        this.writeFrame('content_block_stop', {
+          type: 'content_block_stop',
+          index: this.contentBlockIndex
+        });
+      }
+
+      this.contentBlockIndex = this.contentBlockIndex === -1 ? 0 : this.contentBlockIndex + 1;
+      const blockIndex = this.contentBlockIndex;
+
+      // Start new tool_use block
+      this.writeFrame('content_block_start', {
+        type: 'content_block_start',
+        index: blockIndex,
+        content_block: {
+          type: 'tool_use',
+          id: toolCall.id || `toolu_${Date.now()}`,
+          name: toolCall.function?.name || '',
+          input: {}
+        }
+      });
+
+      this.activeToolCall = {
+        index: toolCall.index,
+        id: toolCall.id,
+        name: toolCall.function?.name || '',
+        blockIndex: blockIndex
+      };
+      this.activeBlockType = 'tool_use';
+    }
+
+    const args = toolCall.function?.arguments;
+    if (args) {
+      this.writeFrame('content_block_delta', {
+        type: 'content_block_delta',
+        index: this.activeToolCall.blockIndex,
+        delta: {
+          type: 'input_json_delta',
+          partial_json: args
+        }
+      });
+    }
+  }
+
+  /**
    * Terminates the stream by writing final event stop frames.
    * @param {string} finishReason - OpenAI choice finish_reason
    * @param {object} usage - OpenAI usage metrics if present
    */
   terminate(finishReason, usage = {}) {
+    if (this.res.writableEnded) return;
+
     let stopReason = 'end_turn';
     if (finishReason === 'length') {
       stopReason = 'max_tokens';
+    } else if (finishReason === 'tool_calls') {
+      stopReason = 'tool_use';
     }
 
-    if (this.hasSentStart) {
-      // Emit content_block_stop
+    if (!this.hasSentStart) {
+      // Upstream finished without emitting any content (e.g. safety-filtered/empty completion).
+      // Emit a minimal valid sequence so message_stop is never sent on its own.
+      this.writeFrame('message_start', {
+        type: 'message_start',
+        message: {
+          id: this.messageId,
+          type: 'message',
+          role: 'assistant',
+          model: this.modelId,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: {
+            input_tokens: this.estimatedInputTokens,
+            output_tokens: 0
+          }
+        }
+      });
+      this.hasSentStart = true;
+
+      this.contentBlockIndex = 0;
+      this.activeBlockType = 'text';
+      this.writeFrame('content_block_start', {
+        type: 'content_block_start',
+        index: this.contentBlockIndex,
+        content_block: {
+          type: 'text',
+          text: ''
+        }
+      });
+    }
+
+    if (this.hasSentStart && this.contentBlockIndex !== -1) {
+      // Emit content_block_stop for whatever content block index was active
       this.writeFrame('content_block_stop', {
         type: 'content_block_stop',
-        index: 0
+        index: this.contentBlockIndex
       });
 
       // Emit message_delta
