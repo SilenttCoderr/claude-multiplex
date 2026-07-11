@@ -1,13 +1,13 @@
 // Temporary exhaustive test harness for claude-multiplex proxy.
 // Exercises real NVIDIA NIM + Google Gemini APIs through the local proxy.
 // Reads keys from TEST_NVIDIA_KEY / TEST_GOOGLE_KEY env vars, never writes them anywhere
-// persistent, and deletes the temp config it creates when done (pass or fail).
-// Safe to delete this file after running.
+// persistent. All config I/O is redirected to a throwaway temp HOME directory
+// (deleted when done, pass or fail), so the user's real ~/.claude-multiplex is
+// never read or modified. Safe to delete this file after running.
 
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { startProxy, stopProxy } from './src/proxy.js';
 
 const NVIDIA_KEY = process.env.TEST_NVIDIA_KEY;
 const GOOGLE_KEY = process.env.TEST_GOOGLE_KEY;
@@ -17,7 +17,16 @@ if (!NVIDIA_KEY || !GOOGLE_KEY) {
   process.exit(1);
 }
 
-const CONFIG_PATH = path.join(os.homedir(), '.claude-multiplex', 'config.json');
+// Redirect HOME to a fresh temp dir BEFORE loading any proxy/config modules,
+// so src/config.js (which resolves via os.homedir()) writes there instead of
+// the user's real ~/.claude-multiplex.
+const TEMP_HOME = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-multiplex-test-'));
+process.env.USERPROFILE = TEMP_HOME; // Windows
+process.env.HOME = TEMP_HOME;        // POSIX
+
+const { startProxy, stopProxy } = await import('../src/proxy.js');
+
+const CONFIG_PATH = path.join(TEMP_HOME, '.claude-multiplex', 'config.json');
 
 async function writeConfig(overrides = {}) {
   const base = {
@@ -287,13 +296,13 @@ async function main() {
   const passCount = results.filter(r => r.pass).length;
   console.log(`\n${passCount}/${results.length} tests passed.`);
 
-  await fs.rm(path.dirname(CONFIG_PATH), { recursive: true, force: true });
+  await fs.rm(TEMP_HOME, { recursive: true, force: true });
 
   process.exit(results.every(r => r.pass) ? 0 : 1);
 }
 
 main().catch(async (e) => {
   console.error('Harness crashed:', e);
-  await fs.rm(path.dirname(CONFIG_PATH), { recursive: true, force: true }).catch(() => {});
+  await fs.rm(TEMP_HOME, { recursive: true, force: true }).catch(() => {});
   process.exit(1);
 });
