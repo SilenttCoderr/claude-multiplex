@@ -17,10 +17,18 @@ export function translateRequest(anthropicBody) {
   const openaiMessages = [];
 
   // 1. Prepend System Prompt as role: system at index 0
+  // Claude Code sends system as an array of content blocks (with cache_control);
+  // strict OpenAI-compatible providers require a plain string.
   if (system) {
+    const systemText = Array.isArray(system)
+      ? system
+          .filter(block => block.type === 'text')
+          .map(block => block.text)
+          .join('\n\n')
+      : system;
     openaiMessages.push({
       role: 'system',
-      content: system
+      content: systemText
     });
   }
 

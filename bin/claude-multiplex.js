@@ -70,10 +70,12 @@ async function main() {
   const hasDefault = config.defaultProvider && config.defaultModel;
 
   let selectedConfig = null;
+  let ranSetup = false;
 
   if (forceSelect || !hasDefault) {
     // Run setup menu
     selectedConfig = await runSetup();
+    ranSetup = true;
   } else {
     // Present defaults and offer bypass
     console.log(pc.white(`  Active Default Configuration:`));
@@ -90,6 +92,7 @@ async function main() {
     } else {
       console.log(pc.yellow('\n  Opening provider configuration menu...\n'));
       selectedConfig = await runSetup();
+      ranSetup = true;
     }
   }
 
@@ -99,8 +102,13 @@ async function main() {
     await logMessage(`Starting session with provider: ${selectedConfig.provider}, model: ${selectedConfig.model}`);
 
     console.log(pc.cyan(`  Starting local HTTP proxy server...`));
-    // startProxy(4040) dynamically binds to a free port to avoid conflict collisions
-    const { server, port } = await startProxy(4040);
+    // startProxy(4040) dynamically binds to a free port to avoid conflict collisions.
+    // If the setup menu ran, pin this session to the menu selection even when the
+    // user declined to persist it as the disk default.
+    const sessionOverride = ranSetup
+      ? { sessionProvider: selectedConfig.provider, sessionModel: selectedConfig.model }
+      : undefined;
+    const { server, port } = await startProxy(4040, sessionOverride);
     console.log(pc.green(`  [Proxy] Interception server active on port ${pc.bold(port)}`));
 
     // Determine launch command and arguments

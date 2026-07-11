@@ -61,9 +61,10 @@ export async function findOpenPort(startPort) {
  * Starts the local Express HTTP proxy server.
  * Finds a free port dynamically starting at defaultPort.
  * @param {number} defaultPort - The port to start checking
+ * @param {{sessionProvider?: string, sessionModel?: string}} [sessionOverride] - Session-scoped provider/model that takes precedence over the disk default
  * @returns {Promise<{server: object, port: number}>} The running server instance and resolved port
  */
-export async function startProxy(defaultPort = 4040) {
+export async function startProxy(defaultPort = 4040, sessionOverride = {}) {
   const port = await findOpenPort(defaultPort);
   const app = express();
 
@@ -172,7 +173,9 @@ export async function startProxy(defaultPort = 4040) {
 
     try {
       const config = await loadConfig();
-      const defaultProvider = config.defaultProvider;
+      // Session override (from the launch menu) wins over the disk default
+      const defaultProvider = sessionOverride.sessionProvider || config.defaultProvider;
+      const defaultModel = sessionOverride.sessionModel || config.defaultModel;
 
       if (!defaultProvider) {
         logMessage('Error: No default provider configured.');
@@ -190,7 +193,7 @@ export async function startProxy(defaultPort = 4040) {
           if (req.body.model.includes('haiku')) slot = 'haiku';
           else if (req.body.model.includes('opus')) slot = 'opus';
 
-          const mappedModel = config.fallbackMap?.[slot] || config.defaultModel;
+          const mappedModel = config.fallbackMap?.[slot] || defaultModel;
           if (mappedModel) {
             logMessage(`Mapping fallback slot: ${req.body.model} -> ${mappedModel}`);
             req.body.model = mappedModel;
