@@ -14,7 +14,7 @@ We will build the Claude Code Multiplexer from scratch, starting with the intera
 - [x] **Phase 6: Unified Model Discovery & Dynamic Routing** - Aggregate models on `/v1/models` and route requests by model prefix. (completed 2026-07-09)
 - [x] **Phase 7: Fallback Slots & Process Spawning** - Map default slots and launch Claude Code as a child process. (completed 2026-07-09)
 - [x] **Phase 8: End-to-End Integration & TUI refinement** - Connect all components and perform manual verification. (completed 2026-07-09)
-- [ ] **Phase 9: Add all possible API providers** - Add additional API providers like Groq, DeepInfra, OpenCode, and others.
+- [x] **Phase 9: Add all possible API providers** - Add additional API providers like Groq, DeepInfra, OpenCode, and others. (completed 2026-07-11)
 
 ## Phase Details
 
@@ -129,7 +129,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 09-01: Add support for Groq, DeepInfra, OpenCode, and other OpenAI-compatible endpoints to TUI presets and proxy routers.
+- [x] 09-01: Add support for Groq, DeepInfra, OpenCode, and other OpenAI-compatible endpoints to TUI presets and proxy routers.
 
 ## Progress
 
@@ -145,4 +145,4 @@ Execution Order: Phases execute in numeric order: 1 ➔ 2 ➔ 3 ➔ 4 ➔ 5 ➔ 
 | 6. Unified Model Discovery & Dynamic Routing | 1/1 | Complete    | 2026-07-09 |
 | 7. Fallback Slots & Process Spawning | 1/1 | Complete    | 2026-07-09 |
 | 8. End-to-End Integration & TUI refinement | 1/1 | Complete    | 2026-07-09 |
-| 9. Add all possible API providers | 0/1 | Not started | - |
+| 9. Add all possible API providers | 1/1 | Complete    | 2026-07-11 |
