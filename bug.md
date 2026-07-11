@@ -7,6 +7,18 @@ Tracked issues found during code review. Log format: date, file, description, st
 
 ## Resolved
 
+### 2026-07-11 — bin/claude-multiplex.js + src/proxy.js — setup selection never wired into proxy session
+`runSetup()`'s returned provider/model was only logged; the proxy read `defaultProvider`/`defaultModel` from disk per request, so configuring a provider but declining "set as default" produced a dead session (every `/v1/messages` → 400) on first run, or silently routed to the stale disk default on later runs while the banner claimed the new selection.
+**Fixed:** `startProxy` now accepts a session override (`{sessionProvider, sessionModel}`) preferred over disk defaults (including the fallback-slot mapper); `bin` passes the `runSetup` selection only when setup actually ran. Verified: 7/7 smoke checks (override works with null disk default, no-override behavior unchanged, override beats stale default).
+
+### 2026-07-11 — src/translator.js — array-form system prompts passed through untranslated
+Real Claude Code sends `system` as an array of text blocks with `cache_control`; `translateRequest` forwarded it raw, which strict OpenAI-compatible providers can reject.
+**Fixed:** array `system` is flattened to a single plain string (text blocks joined with blank line, `cache_control` dropped); string form unchanged. Verified with string/array/absent cases.
+
+### 2026-07-11 — test/exhaustive.mjs — harness unrunnable after move into test/ and unsafely pointed at the real user config
+Import path `'./src/proxy.js'` no longer resolved (`ERR_MODULE_NOT_FOUND`), and the script read/overwrote the real `~/.claude-multiplex/config.json`.
+**Fixed:** dynamic import of `'../src/proxy.js'`; harness now sets `USERPROFILE`/`HOME` to a `mkdtemp` directory before importing modules so all config I/O lands in a temp HOME (removed the now-redundant backup/restore logic). Verified: graceful missing-keys exit, real config mtime untouched.
+
 ### 2026-07-11 — src/proxy.js + src/translator.js — `terminate()` ran after the 64KB line-limit handler had already ended the response
 When `onLimitExceeded` wrote an SSE error frame and called `res.end()`, the unconditional `processor.flush()` + `streamTranslator.terminate()` after the stream loop caused a write-after-end on the closed response. With no `'error'` listener on `res` and no global `uncaughtException` handler, this could crash the whole proxy process.
 **Fixed:** `createLineStreamProcessor` now exposes `isStopped()`; `proxy.js` skips flush/terminate when stopped; `writeFrame`/`terminate` also guard on `res.writableEnded`; a `res.on('error')` logging handler was added in `/v1/messages`. Verified by smoke test (zero writes after end, single `res.end()`).
