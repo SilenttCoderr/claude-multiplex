@@ -34,6 +34,15 @@ export const PROVIDER_PRESETS = {
     { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
     { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' }
   ],
+  groq: [
+    { value: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B (Groq)' },
+    { value: 'deepseek-r1-distill-llama-70b', label: 'DeepSeek R1 Llama 70B (Groq)' },
+    { value: 'mixtral-8x7b-32768', label: 'Mixtral 8x7B (Groq)' }
+  ],
+  deepinfra: [
+    { value: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B (DeepInfra)' },
+    { value: 'deepseek-ai/DeepSeek-R1', label: 'DeepSeek R1 (DeepInfra)' }
+  ],
   xai: [
     { value: 'grok-2-1212', label: 'Grok 2' },
     { value: 'grok-beta', label: 'Grok Beta' }
@@ -99,6 +108,12 @@ export async function fetchModels(provider, apiKey, customBaseUrl = null) {
     case 'xai':
       url = 'https://api.x.ai/v1/models';
       break;
+    case 'groq':
+      url = 'https://api.groq.com/openai/v1/models';
+      break;
+    case 'deepinfra':
+      url = 'https://api.deepinfra.com/v1/openai/models';
+      break;
     case 'anthropic':
       url = 'https://api.anthropic.com/v1/models';
       delete headers['Authorization'];
@@ -142,6 +157,8 @@ async function configureProvider(config) {
     options: [
       { value: 'anthropic', label: 'Anthropic (Direct)' },
       { value: 'openrouter', label: 'OpenRouter (Recommended Cloud)' },
+      { value: 'groq', label: 'Groq (Fast Cloud)' },
+      { value: 'deepinfra', label: 'DeepInfra (Diverse Cloud)' },
       { value: 'ollama', label: 'Ollama (Local)' },
       { value: 'lmstudio', label: 'LM Studio (Local)' },
       { value: 'nvidia', label: 'NVIDIA NIM' },

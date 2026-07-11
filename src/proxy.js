@@ -22,6 +22,8 @@ function getProviderEndpoint(provider, customUrl) {
     case 'nvidia': return 'https://integrate.api.nvidia.com/v1/chat/completions';
     case 'xai': return 'https://api.x.ai/v1/chat/completions';
     case 'google': return 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+    case 'groq': return 'https://api.groq.com/openai/v1/chat/completions';
+    case 'deepinfra': return 'https://api.deepinfra.com/v1/openai/chat/completions';
     case 'ollama': return 'http://localhost:11434/v1/chat/completions';
     case 'lmstudio': return 'http://localhost:1234/v1/chat/completions';
     case 'anthropic': return 'https://api.anthropic.com/v1/messages';
