@@ -271,10 +271,12 @@ export async function startProxy(defaultPort = 4040, sessionOverride = {}) {
       if (!response.ok) {
         const errorText = await response.text();
         logMessage(`Provider API returned error status ${response.status}: ${errorText}`);
-        return res.status(response.status).json({
+        // Map 413 (TPM rate limits) to 400 so Claude Code displays the actual error details in the console
+        const status = response.status === 413 ? 400 : response.status;
+        return res.status(status).json({
           error: {
             message: `External LLM provider returned error: ${errorText}`,
-            status: response.status
+            status: status
           }
         });
       }
