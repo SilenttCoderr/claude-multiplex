@@ -8,7 +8,8 @@
     "claude-multiplex": "./bin/claude-multiplex.js"
   },
   "scripts": {
-    "start": "node bin/claude-multiplex.js"
+    "start": "node bin/claude-multiplex.js",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@clack/prompts": "^0.7.0",

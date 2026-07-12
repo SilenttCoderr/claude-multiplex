@@ -58,6 +58,20 @@ An interactive CLI wrapper and local proxy adapter for Anthropic's Claude Code C
 
 ---
 
+## Testing
+
+Run the end-to-end suite with:
+
+```bash
+npm test
+```
+
+The suite is self-contained: it starts a temporary OpenAI-compatible provider and a disposable Claude CLI stand-in, then launches the real `claude-multiplex` process. No API keys or internet access are required.
+
+It verifies model discovery, fallback mapping, system-prompt and tool-schema translation, streamed Anthropic tool-use responses, upstream errors, and clean proxy shutdown when Claude exits.
+
+---
+
 ## 🚀 Usage
 
 ### 1. Run Interactive Configuration Setup
